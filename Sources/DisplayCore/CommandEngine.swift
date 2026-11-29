@@ -184,7 +184,7 @@ public final class CommandEngine {
                     if control == .brightness, controls.hasActiveSoftwareDimming(tag) {
                         return entry(.accepted, actual: value, detail: "the software dimming part is what the app last wrote. It cannot be read back")
                     }
-                    return entry(.confirmed, actual: value)
+                    return entry(.confirmed, actual: value, detail: control == .brightness ? controls.nitsScale(for: tag)?.nits(at: value).map(NitsScale.describe) : nil)
                 case .failure(let failure):
                     guard let stored else { return entry(.failed, detail: failure.reason) }
                     return entry(.accepted, actual: stored, detail: "stored value, because \(failure.reason)")

@@ -118,6 +118,36 @@ public final class ControlService {
         )
     }
 
+    // MARK: Nits
+
+    /// Whether an estimate in nits can be given for a display once its maximum is known: an
+    /// external monitor whose own brightness the app sets over DDC.
+    public func offersNits(for tag: DisplayTag) -> Bool {
+        guard registry.live[tag] != nil, registry.record(for: tag)?.kind == .external,
+              owner(of: .hardwareBrightness, for: tag)?.kind == .ddc else { return false }
+        return composition(for: tag).hasHardware
+    }
+
+    /// The display's mapping from brightness to nits: the maximum the user entered, or else
+    /// the one the monitor's EDID gives. Nil when neither is known: then no nits are shown.
+    public func nitsScale(for tag: DisplayTag) -> NitsScale? {
+        guard offersNits(for: tag), let live = registry.live[tag] else { return nil }
+        let effective = settings.effective(tag)
+        let maximum: Double
+        let source: NitsScale.Source
+        if let entered = effective.nitsMaximum, entered > 0 {
+            (maximum, source) = (entered, .entered)
+        } else if let reported = live.snapshot.reportedLuminance?.maximum, reported > 0 {
+            (maximum, source) = (reported, .monitor)
+        } else {
+            return nil
+        }
+        return NitsScale(
+            maximum: maximum, minimum: effective.nitsMinimum, source: source,
+            composition: composition(for: tag), softwareZero: effective.effectiveSoftwareZeroLevel
+        )
+    }
+
     public static func title(of control: ControlID) -> String {
         switch control {
         case .brightness, .hardwareBrightness: "brightness"

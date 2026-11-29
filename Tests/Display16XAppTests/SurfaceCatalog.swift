@@ -161,6 +161,15 @@ enum SurfaceCatalog {
         try shootPanel(session, desk, "detail-say-why", group: "detail", title: "A display's page, with what it does not offer", start: .display(lenovo), maxHeight: 1400)
         try shootPanel(session, desk, "detail-full", group: "detail", title: "A display's page, every control present", start: .display(lg), maxHeight: 1400)
 
+        // Brightness in nits for the Lenovo, which reports none: a maximum from its data sheet
+        // and the light at its lowest step, entered on its page.
+        let entered = await self.desk()
+        let enteredLenovo = entered.tag(SampleDesk.lenovoID)
+        await entered.send(.set, .nitsMaximum, on: enteredLenovo, value: .choice("350"))
+        await entered.send(.set, .nitsMinimum, on: enteredLenovo, value: .choice("40"))
+        try shootPanel(session, entered, "detail-nits-entered", group: "detail", title: "A display's page: nits entered for a monitor that reports none", start: .display(enteredLenovo), maxHeight: 1400)
+        try shootPanel(session, entered, "panel-nits-entered", group: "panel", title: "The panel: nits from the LG's EDID, and entered for the Lenovo")
+
         let dimming = await self.desk(softwareDimming: true)
         await dimming.send(.set, .brightness, on: dimming.tag(SampleDesk.lenovoID), value: .absolute(0.1), options: CommandOptions(verification: .readBack))
         try shootPanel(session, dimming, "detail-sent", group: "detail", title: "A display's page: a brightness that was only sent", start: .display(dimming.tag(SampleDesk.lenovoID)), maxHeight: 1400)

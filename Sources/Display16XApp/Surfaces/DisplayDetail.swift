@@ -23,6 +23,7 @@ struct DisplayDetail: View {
             SkinBlock { CardHeader(card: card) }
             PictureSection(card: card, model: model)
             BrightnessSection(card: card)
+            if card.offersNits { NitsSection(card: card, model: model) }
             MissingSection(card: card, model: model)
             if let item {
                 DeskSection(card: card, item: item, layoutModel: layoutModel)
@@ -110,6 +111,47 @@ struct BrightnessSection: View {
                     .foregroundStyle(Skin.color.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+}
+
+/// Brightness in nits: the estimate, the two values it is built from, and what it is based on.
+struct NitsSection: View {
+    let card: PanelModel.Card
+    @ObservedObject var model: PanelModel
+
+    var body: some View {
+        SkinHeading(text: "Brightness in nits")
+        SkinBlock {
+            if let scale = card.nits {
+                LineRow(title: "Now, estimated") {
+                    Text(verbatim: scale.nits(at: card.brightness.value).map(NitsScale.describe) ?? "Not shown at the lowest step")
+                        .font(Skin.type.value)
+                        .foregroundStyle(Skin.color.text)
+                }
+                SkinRule()
+            }
+            LineRow(title: "At 100%") {
+                HStack(spacing: Skin.space.xs) {
+                    if let scale = card.nits { MarkTag(text: PanelText.nitsSource(scale.source)) }
+                    NumberField(title: "Nits at 100% for \(card.name)", value: card.nits?.maximum, placeholder: "Data sheet", unit: "nits") { (text: String) in
+                        model.setNits(.nitsMaximum, text, tag: card.tag)
+                    }
+                }
+            }
+            SkinRule()
+            LineRow(title: "Lowest step") {
+                HStack(spacing: Skin.space.xs) {
+                    MarkTag(text: card.nitsMinimum == nil ? "Not known" : "Entered")
+                    NumberField(title: "Nits at the lowest step for \(card.name)", value: card.nitsMinimum, placeholder: "Optional", unit: "nits") { (text: String) in
+                        model.setNits(.nitsMinimum, text, tag: card.tag)
+                    }
+                }
+            }
+            Text(verbatim: PanelText.nitsBasis(card))
+                .font(Skin.type.caption)
+                .foregroundStyle(Skin.color.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

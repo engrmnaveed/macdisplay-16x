@@ -46,6 +46,44 @@ enum PanelText {
         }
     }
 
+    // MARK: Nits
+
+    /// Where the maximum comes from, as a small tag.
+    static func nitsSource(_ source: NitsScale.Source) -> String {
+        switch source {
+        case .entered: "Entered"
+        case .monitor: "Reported"
+        }
+    }
+
+    /// A number of nits as typed: whole from 10 up, and below that whole when it is whole.
+    static func nitsNumber(_ value: Double) -> String {
+        value >= 10 || value == value.rounded() ? String(Int(value.rounded())) : String(format: "%.1f", value)
+    }
+
+    /// The tooltip of the brightness bar, about the estimate.
+    static func nitsTip(_ card: PanelModel.Card) -> String {
+        guard card.offersNits else { return "" }
+        guard let scale = card.nits else {
+            return "No estimate in nits: this monitor does not report its brightness. Give its maximum on its page."
+        }
+        return "Estimated from \(nitsNumber(scale.maximum)) nits at 100%, \(scale.source == .entered ? "the value you entered" : "from the monitor's EDID"). More on the display's page."
+    }
+
+    /// What the estimate is based on, for the display's page.
+    static func nitsBasis(_ card: PanelModel.Card) -> String {
+        guard let scale = card.nits else {
+            return "This monitor does not report its brightness. Enter its maximum from the data sheet, and an estimate in nits shows next to the percentage."
+        }
+        var text = "An estimate, not a measurement: a straight line from the lowest step to 100%, and software dimming below that. \(nitsNumber(scale.maximum)) nits at 100% is \(scale.source == .entered ? "the value you entered" : "what the monitor reports in its EDID")."
+        if let low = scale.minimum {
+            text += " At the lowest step it is \(nitsNumber(low)) nits, the value you entered."
+        } else {
+            text += " Without the light at the lowest step the estimate reads low near the bottom, and none is shown at the lowest step."
+        }
+        return text
+    }
+
     /// How a value bar draws a value known this way.
     static func certainty(_ knowledge: ValueKnowledge?) -> ValueBar.Certainty {
         switch knowledge {

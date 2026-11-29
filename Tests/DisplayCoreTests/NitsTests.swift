@@ -1,0 +1,146 @@
+import Foundation
+import Testing
+@testable import DisplayCore
+
+/// Brightness in nits: what the EDID gives, the mapping from the scale, which value wins, and
+/// the two values through the engine.
+@Suite("Brightness in nits")
+@MainActor
+struct NitsTests {
+    /// An EDID whose CTA extension carries HDR static metadata with these luminance code values.
+    static func edid(maxCode: UInt8?, frameAverageCode: UInt8 = 82, minCode: UInt8 = 81) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: 256)
+        bytes[0..<8] = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]
+        bytes[8] = 0x1E
+        bytes[9] = 0x6D
+        bytes[128] = 0x02
+        bytes[129] = 0x03
+        var block: [UInt8] = []
+        if let maxCode {
+            // Tag 7 (extended), length 6: extended tag 6, EOTFs (SDR and PQ), metadata type 1, then the three code values.
+            block = [0xE6, 0x06, 0x05, 0x01, maxCode, frameAverageCode, minCode]
+        }
+        bytes[130] = UInt8(4 + block.count)
+        for (index, byte) in block.enumerated() { bytes[132 + index] = byte }
+        return bytes
+    }
+
+    @Test("The LG's EDID, as captured: 295 nits at most and a black level of 0.3")
+    func edidLuminance() throws {
+        let luminance = try #require(EDIDLuminance(edid: NitsTests.edid(maxCode: 82)))
+        #expect(abs(luminance.maximum - 295.37) < 0.01)
+        #expect(abs((luminance.minimum ?? 0) - 0.298) < 0.001)
+        #expect(EDIDInfo(bytes: NitsTests.edid(maxCode: 82))?.luminance == luminance)
+        #expect(EDIDLuminance(edid: NitsTests.edid(maxCode: nil)) == nil, "no HDR block, no luminance")
+        #expect(EDIDLuminance(edid: Array(NitsTests.edid(maxCode: 82).prefix(128))) == nil, "no extension, no luminance")
+    }
+
+    static let hardwareOnly = BrightnessComposition(switchover: 0.2, hardwareFloor: 0, hasHardware: true, hasSoftware: false)
+    static let withDimming = BrightnessComposition(switchover: 0.2, hardwareFloor: 0, hasHardware: true, hasSoftware: true)
+
+    @Test("Across the hardware range: a straight line from the lowest step to the maximum")
+    func hardwareRange() {
+        let scale = NitsScale(maximum: 300, source: .monitor, composition: NitsTests.hardwareOnly, softwareZero: 0.2)
+        #expect(scale.nits(at: 1) == 300)
+        #expect(scale.nits(at: 0.5) == 150)
+        #expect(scale.nits(at: 0) == nil, "nothing honest to say at the lowest step without its light")
+        let measured = NitsScale(maximum: 300, minimum: 40, source: .entered, composition: NitsTests.hardwareOnly, softwareZero: 0.2)
+        #expect(measured.nits(at: 0) == 40)
+        #expect(measured.nits(at: 0.5) == 170)
+        #expect(measured.nits(at: 1) == 300)
+    }
+
+    @Test("Below the switchover, software dimming scales what is left by its gain to the power of the gamma")
+    func softwareDimming() throws {
+        let scale = NitsScale(maximum: 300, minimum: 40, source: .entered, composition: NitsTests.withDimming, softwareZero: 0.2)
+        #expect(scale.nits(at: 0.2) == 40, "at the switchover the hardware is at its lowest step and the picture undimmed")
+        // Halfway down the software range: gain 0.2 + 0.5 × 0.8 = 0.6.
+        let halfway = try #require(scale.nits(at: 0.1))
+        #expect(abs(halfway - 40 * pow(0.6, 2.2)) < 0.000_1)
+        let bottom = try #require(scale.nits(at: 0))
+        #expect(abs(bottom - 40 * pow(0.2, 2.2)) < 0.000_1)
+        #expect(abs((scale.nits(at: 0.6) ?? 0) - 170) < 0.000_1, "the hardware range starts at the switchover")
+        let unknownLow = NitsScale(maximum: 300, source: .monitor, composition: NitsTests.withDimming, softwareZero: 0.2)
+        #expect(unknownLow.nits(at: 0.1) == nil, "dimmed below a lowest step whose light is not known")
+    }
+
+    @Test("The readout: five-nit steps from 100, whole nits from 10, tenths below")
+    func readout() {
+        #expect(NitsScale.describe(155) == "≈ 155 nits")
+        #expect(NitsScale.describe(157.4) == "≈ 155 nits")
+        #expect(NitsScale.describe(1_000) == "≈ 1,000 nits")
+        #expect(NitsScale.describe(1_234) == "≈ 1,235 nits")
+        #expect(NitsScale.describe(12.4) == "≈ 12 nits")
+        #expect(NitsScale.describe(3.21) == "≈ 3.2 nits")
+        #expect(NitsScale.describe(0.4) == "< 1 nit")
+    }
+
+    /// The LG with its EDID's luminance, and the Lenovo without.
+    private func makeRig() async -> Rig {
+        let rig = Rig(features: .withNits)
+        rig.engine.extensions = [NitsCommands(registry: rig.registry, settings: rig.settings, controls: rig.controls)]
+        var lg = Fixture.lg()
+        lg.reportedLuminance = EDIDLuminance(maximum: 295.37, minimum: 0.298)
+        rig.plug(Fixture.lenovo())
+        rig.plug(lg)
+        await rig.start()
+        return rig
+    }
+
+    private func tag(_ rig: Rig, _ id: SystemDisplayID) -> DisplayTag {
+        rig.registry.liveDisplay(for: id)!.tag
+    }
+
+    @Test("The maximum comes from the value entered, else the monitor's EDID, else nowhere: then no nits")
+    func sources() async throws {
+        let rig = await makeRig()
+        let lg = tag(rig, Fixture.lgID)
+        let lenovo = tag(rig, Fixture.lenovoID)
+        #expect(rig.controls.nitsScale(for: lg)?.source == .monitor)
+        #expect(abs((rig.controls.nitsScale(for: lg)?.maximum ?? 0) - 295.37) < 0.01)
+        #expect(rig.controls.nitsScale(for: lenovo) == nil)
+        #expect(rig.controls.offersNits(for: lenovo), "the page offers a field for it")
+
+        _ = await rig.run(.set, .nitsMaximum, on: .tag(lg.rawValue), value: .choice("350"))
+        #expect(rig.controls.nitsScale(for: lg)?.source == .entered)
+        #expect(rig.controls.nitsScale(for: lg)?.maximum == 350, "the value entered wins over the monitor's")
+        _ = await rig.run(.set, .nitsMaximum, on: .tag(lg.rawValue), value: .choice("none"))
+        #expect(rig.controls.nitsScale(for: lg)?.source == .monitor, "clearing it goes back to the monitor's")
+
+        _ = await rig.run(.set, .nitsMaximum, on: .tag(lenovo.rawValue), value: .choice("350 nits"))
+        #expect(rig.controls.nitsScale(for: lenovo)?.maximum == 350)
+        #expect(rig.settings.recordSettings(lenovo).display.nitsMaximum == 350, "kept with the display's record")
+    }
+
+    @Test("The values are checked: a number of nits, and a lowest step below the maximum")
+    func checks() async throws {
+        let rig = await makeRig()
+        let lenovo = tag(rig, Fixture.lenovoID)
+        func detail(_ feature: FeatureID, _ text: String) async -> String? {
+            let result = await rig.run(.set, feature, on: .tag(lenovo.rawValue), value: .choice(text))
+            return result.error ?? result.entries.first?.detail
+        }
+        #expect(await detail(.nitsMinimum, "40") == "enter the maximum first: the lowest step is measured against it")
+        #expect(await detail(.nitsMaximum, "bright") == "\"bright\" is not a number of nits")
+        #expect(await detail(.nitsMaximum, "0") == "a number of nits from 1 to 10000")
+        _ = await rig.run(.set, .nitsMaximum, on: .tag(lenovo.rawValue), value: .choice("350"))
+        #expect(await detail(.nitsMinimum, "400") == "the lowest step has to be below the maximum, 350 nits")
+        _ = await rig.run(.set, .nitsMinimum, on: .tag(lenovo.rawValue), value: .choice("40"))
+        #expect(rig.controls.nitsScale(for: lenovo)?.minimum == 40)
+        let got = try #require(await rig.run(.get, .nitsMaximum, on: .tag(lenovo.rawValue)).entries.first)
+        #expect(got.actual == .number(350))
+        #expect(got.detail == "entered")
+    }
+
+    @Test("Reading brightness says the estimate too")
+    func getSaysTheEstimate() async throws {
+        let rig = await makeRig()
+        let lg = tag(rig, Fixture.lgID)
+        _ = await rig.run(.set, .brightness, on: .tag(lg.rawValue), value: .absolute(0.5))
+        let entry = try #require(await rig.run(.get, .brightness, on: .tag(lg.rawValue), options: CommandOptions(refresh: true)).entries.first)
+        #expect(entry.outcome == .confirmed)
+        #expect(entry.detail == "≈ 150 nits")
+        let lenovo = tag(rig, Fixture.lenovoID)
+        #expect(await rig.run(.get, .brightness, on: .tag(lenovo.rawValue), options: CommandOptions(refresh: true)).entries.first?.detail == nil)
+    }
+}

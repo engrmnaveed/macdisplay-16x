@@ -74,7 +74,9 @@ struct BrightnessRow: View {
         if card.brightness.isAvailable {
             ValueBar(
                 title: "Brightness of \(card.name)", symbol: Skin.symbol.brightness, value: card.brightness.value,
-                certainty: PanelText.certainty(card.brightnessKnowledge), certaintyHelp: PanelText.mark(card.brightnessKnowledge)?.help ?? ""
+                certainty: PanelText.certainty(card.brightnessKnowledge), certaintyHelp: PanelText.mark(card.brightnessKnowledge)?.help ?? "",
+                secondary: card.nits.map { (scale: NitsScale) in { (value: Double) in scale.nits(at: value).map(NitsScale.describe) } },
+                note: PanelText.nitsTip(card)
             ) { value, final in
                 model.setBrightness(value, tag: card.tag, final: final)
             }

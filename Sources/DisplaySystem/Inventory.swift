@@ -189,7 +189,8 @@ public final class SystemDisplayInventory: DisplayInventory {
                 mirrorSource: mirror == kCGNullDirectDisplay ? nil : SystemDisplayID(mirror),
                 physicalSize: size.width > 0 ? PhysicalSize(widthMillimeters: size.width, heightMillimeters: size.height) : nil,
                 isPlaceholder: isPlaceholder,
-                connection: builtIn ? .builtIn : connections.types[systemID] ?? .unknown
+                connection: builtIn ? .builtIn : connections.types[systemID] ?? .unknown,
+                reportedLuminance: builtIn ? nil : edid?.luminance
             )
         }
     }

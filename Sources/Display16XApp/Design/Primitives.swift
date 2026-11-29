@@ -224,6 +224,11 @@ struct ValueBar: View {
     /// Makes the symbol a button, for example to mute.
     var symbolAction: (() -> Void)?
     var symbolLabel = ""
+    /// A second, smaller value after the number, worked out from the value shown, such as an
+    /// estimate in nits. Nil shows the number alone.
+    var secondary: ((Double) -> String?)?
+    /// The tooltip while the value is confirmed.
+    var note = ""
     var showing: Showing?
     let change: (_ value: Double, _ final: Bool) -> Void
 
@@ -273,13 +278,13 @@ struct ValueBar: View {
         .animation(Skin.animation(reduceMotion: reduceMotion), value: isLifted)
         .animation(Skin.animation(reduceMotion: reduceMotion), value: isDragging)
         .onHover { (inside: Bool) in hovering.wrappedValue = inside }
-        .help(certainty == .confirmed ? "" : certaintyHelp)
+        .help(certainty == .confirmed ? note : certaintyHelp)
         .focusable(isEnabled)
         .onKeyPress(.leftArrow) { step(-1) }
         .onKeyPress(.rightArrow) { step(1) }
         .accessibilityRepresentation {
             Slider(value: Binding(get: { shown }, set: { change($0, true) }), in: 0...1) { Text(verbatim: title) }
-                .accessibilityValue(Text(verbatim: spoken))
+                .accessibilityValue(Text(verbatim: secondary?(shown).map { "\(spoken), \($0)" } ?? spoken))
                 .disabled(!isEnabled)
         }
     }
@@ -290,9 +295,9 @@ struct ValueBar: View {
         dragging ? Skin.size.barDragScale : 1
     }
 
-    /// The number at the trailing end, in one color.
+    /// The number at the trailing end, and the second value after it, in one color.
     private func number(_ color: Color) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Skin.space.s) {
             Spacer(minLength: 0)
             Text(verbatim: "\(percent)%")
                 .font(isDragging ? Skin.type.valueLarge : Skin.type.value)
@@ -303,8 +308,17 @@ struct ValueBar: View {
                 .animation(Skin.animation(reduceMotion: reduceMotion), value: percent)
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.trailing, Skin.space.l)
+            if let second = secondary?(shown) {
+                // Quieter by size only: a lighter color would fail the contrast it needs.
+                Text(verbatim: second)
+                    .font(Skin.type.valueSmall)
+                    .foregroundStyle(color)
+                    .opacity(certainty == .remembered ? 0.6 : 1)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
+        .padding(.trailing, Skin.space.l)
         .accessibilityHidden(true)
     }
 
@@ -602,6 +616,44 @@ struct TextLinkStyle: ButtonStyle {
             .foregroundStyle(Skin.color.accent)
             .opacity(configuration.isPressed ? 0.7 : 1)
             .contentShape(Rectangle())
+    }
+}
+
+/// A number typed into a capsule, with its unit after it. What is typed is handed on when
+/// Return is pressed; an empty field hands on an empty text.
+struct NumberField: View {
+    /// What VoiceOver calls the field.
+    let title: String
+    let value: Double?
+    let placeholder: String
+    let unit: String
+    let commit: (String) -> Void
+    private let text = State(initialValue: "")
+
+    private static func shown(_ value: Double?) -> String {
+        guard let value else { return "" }
+        return value >= 10 || value == value.rounded() ? String(Int(value.rounded())) : String(format: "%.1f", value)
+    }
+
+    var body: some View {
+        HStack(spacing: Skin.space.xs) {
+            TextField("", text: text.projectedValue, prompt: Text(verbatim: placeholder).foregroundStyle(Skin.color.textTertiary))
+                .textFieldStyle(.plain)
+                .font(Skin.type.bodyStrong)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+                .frame(width: Skin.size.valueColumn * 2)
+                .onSubmit { commit(text.wrappedValue) }
+                .accessibilityLabel(title)
+            Text(verbatim: unit).font(Skin.type.caption).foregroundStyle(Skin.color.textSecondary).accessibilityHidden(true)
+        }
+        .padding(.horizontal, Skin.space.l)
+        .frame(height: Skin.size.control)
+        .background(Skin.color.track, in: Capsule())
+        // Never squeezed: the unit stays, and the row's title wraps instead.
+        .fixedSize()
+        .onAppear { text.wrappedValue = NumberField.shown(value) }
+        .onChange(of: value) { _, new in text.wrappedValue = NumberField.shown(new) }
     }
 }
 

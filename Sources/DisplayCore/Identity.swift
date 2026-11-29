@@ -152,6 +152,8 @@ public struct EDIDInfo: Sendable, Equatable {
     public var widthCentimeters: Int
     public var heightCentimeters: Int
     public var hash: String
+    /// What the monitor says about its luminance, when its EDID carries HDR static metadata.
+    public var luminance: EDIDLuminance?
 
     public init?(bytes: [UInt8]) {
         guard bytes.count >= 128, Array(bytes[0..<8]) == [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00] else { return nil }
@@ -183,6 +185,7 @@ public struct EDIDInfo: Sendable, Equatable {
         productName = name
         serialText = serial
         hash = EDIDInfo.fingerprint(bytes)
+        luminance = EDIDLuminance(edid: bytes)
     }
 
     /// A short, stable fingerprint of the full EDID. An identifier, not a security hash.
@@ -193,6 +196,48 @@ public struct EDIDInfo: Sendable, Equatable {
             value = value &* 0x0000_0100_0000_01B3
         }
         return String(value, radix: 16)
+    }
+}
+
+/// The luminance a monitor gives in the HDR static metadata block of its EDID (CTA-861).
+/// The maximum stands for the brightest the panel gets. The minimum is its black level, the
+/// darkest it shows: it says nothing about how bright white is at the lowest backlight step.
+public struct EDIDLuminance: Sendable, Equatable, Codable {
+    /// Desired content maximum luminance, in nits.
+    public var maximum: Double
+    /// Desired content minimum luminance, in nits: the black level.
+    public var minimum: Double?
+
+    public init(maximum: Double, minimum: Double? = nil) {
+        self.maximum = maximum
+        self.minimum = minimum
+    }
+
+    /// Reads the HDR static metadata data block (extended tag 6) of the first CTA extension
+    /// that has one. Nil when no block gives a maximum.
+    public init?(edid bytes: [UInt8]) {
+        var block = 128
+        while block + 128 <= bytes.count {
+            defer { block += 128 }
+            guard bytes[block] == 0x02 else { continue }
+            let end = block + min(Int(bytes[block + 2]), 127)
+            var offset = block + 4
+            while offset < end {
+                let tag = bytes[offset] >> 5
+                let length = Int(bytes[offset] & 0x1F)
+                if tag == 7, length >= 4, offset + length < bytes.count, bytes[offset + 1] == 0x06 {
+                    // After the extended tag: EOTFs, metadata types, then the maximum, the
+                    // maximum frame average and the minimum luminance as code values.
+                    let maxCode = Double(bytes[offset + 4])
+                    let maximum: Double = 50 * pow(2, maxCode / 32)
+                    let minimum: Double? = length >= 6 ? maximum * pow(Double(bytes[offset + 6]) / 255, 2) / 100 : nil
+                    self.init(maximum: maximum, minimum: minimum)
+                    return
+                }
+                offset += 1 + length
+            }
+        }
+        return nil
     }
 }
 
@@ -355,6 +400,8 @@ public struct DisplaySnapshot: Sendable, Equatable {
     /// How the display is attached, as far as macOS reports it. Read it through
     /// `LiveDisplay.connection`, which also answers for the built-in panel.
     public var connection: ConnectionType
+    /// What the monitor's EDID says about its luminance.
+    public var reportedLuminance: EDIDLuminance?
 
     public init(
         systemID: SystemDisplayID,
@@ -367,7 +414,8 @@ public struct DisplaySnapshot: Sendable, Equatable {
         mirrorSource: SystemDisplayID? = nil,
         physicalSize: PhysicalSize? = nil,
         isPlaceholder: Bool = false,
-        connection: ConnectionType = .unknown
+        connection: ConnectionType = .unknown,
+        reportedLuminance: EDIDLuminance? = nil
     ) {
         self.systemID = systemID
         self.identifiers = identifiers
@@ -379,6 +427,7 @@ public struct DisplaySnapshot: Sendable, Equatable {
         self.mirrorSource = mirrorSource
         self.physicalSize = physicalSize
         self.isPlaceholder = isPlaceholder
+        self.reportedLuminance = reportedLuminance
         self.connection = connection
     }
 }

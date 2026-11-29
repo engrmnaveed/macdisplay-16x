@@ -36,6 +36,14 @@ final class PanelModel: ObservableObject {
         var brightness = ControlState()
         var contrast = ControlState()
         var volume = ControlState()
+        /// Brightness in nits: the mapping, when a maximum is known.
+        var nits: NitsScale?
+        /// An estimate in nits can be given once a maximum is known.
+        var offersNits = false
+        /// What the user entered, and what the monitor reports, for the display's page.
+        var nitsMaximumEntered: Double?
+        var nitsMinimum: Double?
+        var nitsReported: Double?
         /// The monitor reports a volume and was found to ignore changes to it.
         var volumeIgnored = false
         var isMuted = false
@@ -205,6 +213,11 @@ final class PanelModel: ObservableObject {
             card.contrast = state(.contrast, tag: tag)
             card.volume = state(.volume, tag: tag)
             card.volumeIgnored = ignoredWrites([.volume], tag: tag).ignored
+            card.offersNits = context.controls.offersNits(for: tag)
+            card.nits = context.controls.nitsScale(for: tag)
+            card.nitsMaximumEntered = document.effectiveSettings(for: tag).nitsMaximum
+            card.nitsMinimum = document.effectiveSettings(for: tag).nitsMinimum
+            card.nitsReported = live.snapshot.reportedLuminance?.maximum
             card.isMuted = context.controls.isMuted(tag)
             card.inputReason = context.controls.availability(of: .input, for: tag).reason
             card.inputs = context.controls.inputs(for: tag)
@@ -394,6 +407,16 @@ final class PanelModel: ObservableObject {
     func setKeyboardControl(_ enabled: Bool, tag: DisplayTag) {
         context.settings.updateRecord(tag) { $0.display.keyboardControl = enabled }
         rebuild()
+    }
+
+    /// Nits at 100% or at the lowest step, as typed on the display's page. Empty clears it.
+    func setNits(_ feature: FeatureID, _ text: String, tag: DisplayTag) {
+        Task { [weak self, context] in
+            let result = await context.send(Command(.set, feature, on: .tag(tag.rawValue), value: .choice(text), origin: .interface))
+            guard let self else { return }
+            self.report(result)
+            self.rebuild()
+        }
     }
 
     /// For a monitor that forgets its values in standby. Off, the app reads the monitor

@@ -108,7 +108,9 @@ final class SampleDesk {
             name: "LG SDQHD",
             isMain: main,
             rotation: 270,
-            connection: .usbC
+            connection: .usbC,
+            // As the real one's EDID gives them.
+            reportedLuminance: EDIDLuminance(maximum: 295.37, minimum: 0.298)
         )
     }
 
