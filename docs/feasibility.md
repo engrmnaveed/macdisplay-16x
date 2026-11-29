@@ -1050,6 +1050,23 @@ Checks for a later round, in this order, each with the owner at the desk:
 12. A wake of ten minutes or more with HDR protected and the HDR profile set.
 13. With an Apple display, or the MacBook's lid open: reference presets, True Tone off in HDR, and what direct XDR upscaling would drive.
 
+## 29 November 2026 · What the Mac knows about a display's nits · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+
+`spikes/nits-probe.swift`, read-only. The Lenovo P32p-20 was on HDMI and the LG SDQHD on USB-C, rotated, with the MacBook's lid closed and no copy of Display 16X running. The probe reads four sources: the EDID itself, the I/O registry, the ColorSync profile in use and AppKit's headroom.
+
+| | LG SDQHD | Lenovo P32p-20 |
+| --- | --- | --- |
+| EDID | 1.4. CTA HDR static metadata: desired maximum 295.4 nits (code 82), maximum frame average 295.4, desired minimum 0.298 (code 81) | 1.3. No luminance in any block |
+| Registry, `DisplayAttributes.Luminance` | max 295.37, frame average 295.37, min 0.30: macOS's reading of the same EDID | not given |
+| Registry, the framebuffer's `BLNitsCap` | 295.37 (16.16), the EDID's maximum again | not given |
+| ColorSync profile, luminance tag (`lumi`) | none | none |
+| AppKit headroom, HDR off | 1.0, 1.0, 0.0 | 1.0, 1.0, 0.0 |
+
+- **For an external monitor the Mac knows what the EDID says, and nothing more.** The registry and the framebuffer repeat it. The Lenovo's EDID has no luminance, and no other source gives one, so its maximum can only come from its data sheet.
+- **The EDID's minimum is the panel's black level**, the darkest it shows. It is not how bright white is at the lowest backlight step. It cannot be the low end of a brightness estimate.
+- **The EDID's maximum is for HDR content.** On a monitor without a separate SDR limit it is the panel's peak, so it stands for 100% brightness in SDR. The LG's data sheet gives 300 nits typical.
+- **The built-in panel has more**, and is out of scope here (the lid was closed). Its backlight entry carries `CurrentNits` (0 with the lid closed), an uncalibrated `BrightnessMilliNits` of 140,000 and a calibration factor. Its framebuffer has a `BLNitsCap` of about 400 nits.
+
 ## Running the probes
 
 The hardware report is part of the command line tool. It is read-only and needs no app:
