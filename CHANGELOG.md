@@ -4,7 +4,7 @@
 
 ### New
 
-- The brightness bar shows an estimate in nits in a small bubble above it, such as "≈ 185 nits", which follows the end of the fill as you drag. The maximum it is based on is a value you enter, else the maker's figure for about 50 well-known models whose data sheets come with the app (Lenovo ThinkVision, Dell, BenQ, ASUS ProArt, HP, LG DualUp), else what the monitor says in its EDID. A monitor with none of these shows Add nits, which opens its page at the field for it; the field saves on Return or when you click elsewhere. The figure is an estimate, says so, and says what it is based on. `display16x set nitsMaximum 350 --tag 1` sets it from the command line, and `display16x get brightness` adds the estimate.
+- The brightness bar shows an estimate in nits in a small bubble above it, such as "≈ 200 nits", which follows the end of the fill as you drag. The maximum it is based on is a value you enter, else the maker's figure for about 50 well-known models whose data sheets come with the app (Lenovo ThinkVision, Dell, BenQ, ASUS ProArt, HP, LG DualUp), else what the monitor says in its EDID. At the monitor's own 0% the estimate starts from the light at its lowest step, never from 0: a value you enter, else a review's measurement of the model, else a tenth of the maximum. A monitor with none of these shows Add nits, which opens its page at the field for it; the field saves on Return or when you click elsewhere. The figure is an estimate, says so, and says what it is based on. `display16x set nitsMaximum 350 --tag 1` sets it from the command line, and `display16x get brightness` adds the estimate.
 
 ## 0.5.2
 

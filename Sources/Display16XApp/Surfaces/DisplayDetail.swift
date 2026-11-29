@@ -145,8 +145,8 @@ struct NitsSection: View {
             SkinRule()
             LineRow(title: "Lowest step") {
                 HStack(spacing: Skin.space.xs) {
-                    MarkTag(text: card.nitsMinimum == nil ? "Not known" : "Entered")
-                    NumberField(title: "Nits at the lowest step for \(card.name)", value: card.nitsMinimum, placeholder: "Optional", unit: "nits") { (text: String) in
+                    MarkTag(text: PanelText.nitsLowestSource(card.nits))
+                    NumberField(title: "Nits at the lowest step for \(card.name)", value: card.nits?.minimum ?? card.nitsMinimum, placeholder: "Optional", unit: "nits") { (text: String) in
                         model.setNits(.nitsMinimum, text, tag: card.tag)
                     }
                 }

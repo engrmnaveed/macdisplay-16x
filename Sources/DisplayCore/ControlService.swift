@@ -133,6 +133,9 @@ public final class ControlService {
     /// monitor's EDID gives. The data sheet comes before the EDID because an HDR monitor's EDID
     /// gives its peak for HDR content, and the estimate is for SDR. Nil when none is known:
     /// then no nits are shown, and the card asks for the maximum.
+    ///
+    /// The light at the lowest step is the one the user entered, else the one a review
+    /// measured for the model, else a tenth of the maximum, typical of measured monitors.
     public func nitsScale(for tag: DisplayTag) -> NitsScale? {
         guard offersNits(for: tag), let live = registry.live[tag] else { return nil }
         let effective = settings.effective(tag)
@@ -149,8 +152,17 @@ public final class ControlService {
         } else {
             return nil
         }
+        let lowest: Double
+        let lowestSource: NitsScale.LowestSource
+        if let entered = effective.nitsMinimum, entered > 0 {
+            (lowest, lowestSource) = (entered, .entered)
+        } else if let measured = sheet?.lowest {
+            (lowest, lowestSource) = (measured, .measured)
+        } else {
+            (lowest, lowestSource) = (maximum * NitsScale.typicalLowestShare, .assumed)
+        }
         return NitsScale(
-            maximum: maximum, minimum: effective.nitsMinimum, source: source, sheet: source == .dataSheet ? sheet : nil,
+            maximum: maximum, minimum: lowest, minimumSource: lowestSource, source: source, sheet: sheet,
             composition: composition(for: tag), softwareZero: effective.effectiveSoftwareZeroLevel
         )
     }

@@ -118,10 +118,22 @@ struct NitsTests {
         #expect(got.actual == .number(350))
         #expect(got.detail == "from Lenovo's data sheet for the ThinkVision P32p-20")
 
+        // The light at the lowest step: measured by a review for the LG, a tenth of the
+        // maximum for the Lenovo, which nobody measured.
+        #expect(lgScale.minimum == 56 && lgScale.minimumSource == .measured)
+        #expect(lenovoScale.minimum == 35 && lenovoScale.minimumSource == .assumed)
+        let lgLow = try #require(await rig.run(.get, .nitsMinimum, on: .tag(lg.rawValue)).entries.first)
+        #expect(lgLow.actual == .number(56))
+        #expect(lgLow.detail == "measured by Tom's Hardware for the DualUp 28MQ780")
+        #expect(await rig.run(.get, .nitsMinimum, on: .tag(lenovo.rawValue)).entries.first?.detail == "assumed: a tenth of the maximum, typical of measured monitors")
+
         // The lowest step is measured against the sheet's maximum: no need to enter one first.
         let low = await rig.run(.set, .nitsMinimum, on: .tag(lenovo.rawValue), value: .choice("40"))
         #expect(low.error == nil && low.entries.first?.outcome == .confirmed)
         #expect(rig.controls.nitsScale(for: lenovo)?.minimum == 40)
+        #expect(rig.controls.nitsScale(for: lenovo)?.minimumSource == .entered)
+        _ = await rig.run(.set, .nitsMinimum, on: .tag(lenovo.rawValue), value: .choice("none"))
+        #expect(rig.controls.nitsScale(for: lenovo)?.minimumSource == .assumed, "cleared: a tenth of the maximum again")
 
         _ = await rig.run(.set, .nitsMaximum, on: .tag(lenovo.rawValue), value: .choice("320"))
         #expect(rig.controls.nitsScale(for: lenovo)?.source == .entered)
@@ -129,6 +141,26 @@ struct NitsTests {
         _ = await rig.run(.set, .nitsMaximum, on: .tag(lenovo.rawValue), value: .choice("none"))
         #expect(rig.controls.nitsScale(for: lenovo)?.source == .dataSheet, "clearing it goes back to the sheet")
         #expect(rig.settings.recordSettings(lenovo).display.nitsMaximum == nil, "the sheet's figure is never stored as the user's")
+    }
+
+    @Test("A monitor's 0% is its dimmest backlight, not darkness: the LG at 1% without dimming is about 58 nits, not 3")
+    func lowestStepIsLit() async throws {
+        // Seen by the owner on test build 244: the LG at 1%, software dimming off, read
+        // "≈ 3.4 nits" while the screen was plainly lit.
+        let rig = await makeRig(listed: true)
+        let lg = tag(rig, Fixture.lgID)
+        let scale = try #require(rig.controls.nitsScale(for: lg))
+        let atOne = try #require(scale.nits(at: 0.01))
+        #expect(abs(atOne - (56 + 244 * 0.01)) < 0.000_1)
+        #expect(NitsScale.describe(atOne) == "≈ 58 nits")
+        #expect(scale.nits(at: 0) == 56, "said at the lowest step too")
+
+        // Unlisted, with no measurement: a tenth of the maximum, never 0.
+        let unlisted = await makeRig()
+        let edidOnly = try #require(unlisted.controls.nitsScale(for: tag(unlisted, Fixture.lgID)))
+        #expect(edidOnly.minimumSource == .assumed)
+        #expect(abs((edidOnly.minimum ?? 0) - 29.537) < 0.001)
+        #expect(abs((edidOnly.nits(at: 0) ?? 0) - 29.537) < 0.001)
     }
 
     @Test("Unlisted, the maximum comes from the value entered, else the monitor's EDID, else nowhere: then no nits")
@@ -179,7 +211,8 @@ struct NitsTests {
         _ = await rig.run(.set, .brightness, on: .tag(lg.rawValue), value: .absolute(0.5))
         let entry = try #require(await rig.run(.get, .brightness, on: .tag(lg.rawValue), options: CommandOptions(refresh: true)).entries.first)
         #expect(entry.outcome == .confirmed)
-        #expect(entry.detail == "≈ 150 nits")
+        // 29.5 nits at the lowest step, a tenth of 295.37, and halfway up from there.
+        #expect(entry.detail == "≈ 160 nits")
         let lenovo = tag(rig, Fixture.lenovoID)
         #expect(await rig.run(.get, .brightness, on: .tag(lenovo.rawValue), options: CommandOptions(refresh: true)).entries.first?.detail == nil)
     }

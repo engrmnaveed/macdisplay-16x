@@ -22,17 +22,22 @@ import Testing
         let lenovo = try #require(NitsInterfaceTests.card(model, desk, SampleDesk.lenovoID))
         let lenovoScale = try #require(lenovo.nits, "the P32p-20 reports nothing, and its sheet says 350 nits")
         #expect(lenovoScale.source == .dataSheet)
-        // The sample Lenovo is at 53%: 0.53 × 350 nits.
-        #expect(lenovoScale.nits(at: lenovo.brightness.value).map(NitsScale.describe) == "≈ 185 nits")
+        // The sample Lenovo is at 53%: 35 nits at the lowest step, a tenth of 350, and 53% of
+        // the way from there to 350.
+        #expect(lenovoScale.nits(at: lenovo.brightness.value).map(NitsScale.describe) == "≈ 200 nits")
+        #expect(PanelText.nitsLowestSource(lenovoScale) == "Assumed")
+        #expect(PanelText.nitsBasis(lenovo).hasSuffix("At the lowest step it is about 35 nits, assumed: a tenth of the maximum, typical of measured monitors. Enter the light at the lowest step for a closer estimate near the bottom."))
         #expect(PanelText.nitsSource(.dataSheet) == "Data sheet")
         #expect(PanelText.nitsTip(lenovo) == "Estimated from 350 nits at 100%, Lenovo's figure for the ThinkVision P32p-20. More on the display's page.")
 
         let lg = try #require(NitsInterfaceTests.card(model, desk, SampleDesk.lgID))
         let lgScale = try #require(lg.nits)
         #expect(lgScale.source == .dataSheet, "the sheet's SDR figure before the EDID's")
-        // The sample LG is at 68%: 0.68 × 300 nits.
-        #expect(lgScale.nits(at: lg.brightness.value).map(NitsScale.describe) == "≈ 205 nits")
-        #expect(PanelText.nitsBasis(lg).hasPrefix("An estimate, not a measurement: a straight line from the lowest step to 100%, and software dimming below that. 300 nits at 100% is LG's figure for the DualUp 28MQ780. Enter your own figure to use it instead. Without the light at the lowest step"))
+        // The sample LG is at 68%: 56 nits at the lowest step, as measured, and 68% of the way
+        // from there to 300.
+        #expect(lgScale.nits(at: lg.brightness.value).map(NitsScale.describe) == "≈ 220 nits")
+        #expect(PanelText.nitsLowestSource(lgScale) == "Measured")
+        #expect(PanelText.nitsBasis(lg) == "An estimate, not a measurement: a straight line from the lowest step to 100%, and software dimming below that. 300 nits at 100% is LG's figure for the DualUp 28MQ780. Enter your own figure to use it instead. At the lowest step it is 56 nits, as Tom's Hardware measured the DualUp 28MQ780.")
     }
 
     @Test("A model no sheet lists and that reports nothing: no estimate, and the card asks for the maximum")

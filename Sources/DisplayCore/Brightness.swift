@@ -86,12 +86,30 @@ public struct NitsScale: Sendable, Equatable {
         case monitor
     }
 
+    /// Where the light at the lowest step comes from.
+    public enum LowestSource: String, Sendable, Equatable {
+        /// Entered by the user.
+        case entered
+        /// Measured by a review of the model, from the app's data sheets.
+        case measured
+        /// A share of the maximum typical of measured monitors.
+        case assumed
+    }
+
+    /// The share of the maximum a monitor gives at its lowest brightness step, where nothing
+    /// better is known: the middle of the monitors reviews measured (DataSheets.swift). A
+    /// monitor's 0% is its dimmest backlight, never darkness.
+    public static let typicalLowestShare = 0.1
+
     /// Nits at 100% brightness.
     public var maximum: Double
-    /// Nits of white at the lowest hardware step, when the user entered it.
+    /// Nits of white at the lowest hardware step. Nil only for a scale built without one, as
+    /// in a test: then nothing is said at the lowest step.
     public var minimum: Double?
+    public var minimumSource: LowestSource
     public var source: Source
-    /// The maker's sheet the maximum comes from, when its source is `dataSheet`.
+    /// The maker's sheet for the model, when it is listed: the maximum's source when that is
+    /// `dataSheet`, and the lowest step's when that is `measured`.
     public var sheet: DataSheetEntry?
     public var composition: BrightnessComposition
     /// The gain software dimming applies at its lowest level.
@@ -100,9 +118,10 @@ public struct NitsScale: Sendable, Equatable {
     /// The usual gamma of a desktop panel.
     public static let gamma = 2.2
 
-    public init(maximum: Double, minimum: Double? = nil, source: Source, sheet: DataSheetEntry? = nil, composition: BrightnessComposition, softwareZero: Double) {
+    public init(maximum: Double, minimum: Double? = nil, minimumSource: LowestSource = .entered, source: Source, sheet: DataSheetEntry? = nil, composition: BrightnessComposition, softwareZero: Double) {
         self.maximum = maximum
         self.minimum = minimum
+        self.minimumSource = minimumSource
         self.source = source
         self.sheet = sheet
         self.composition = composition

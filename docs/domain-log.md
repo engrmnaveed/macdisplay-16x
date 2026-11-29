@@ -6,6 +6,15 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 30 November 2026 · Brightness in nits: a monitor's 0% is not darkness
+
+The owner saw the LG SDQHD at 1%, software dimming off, read "≈ 3.4 nits" while the screen was plainly lit. The estimate drew a straight line from 0 nits at the monitor's lowest step, by the rule of the 29 November entry below. That rule was wrong: the percentage covers the monitor's own range, from its dimmest backlight to its brightest, and its dimmest is well lit. Fixed on `claude/nits-readout`.
+
+- **Measured, no maker publishes it.** Reviews measured the light at the lowest backlight step: Dell U2720Q 29 nits, U2723QE 33, U3223QE 36, ASUS ProArt PA278CV 38, PA278QV 55 (RTINGS), LG DualUp 28MQ780 56 (Tom's Hardware). That is 8% to 19% of each model's typical maximum, a tenth in the middle. RTINGS says most monitors should be well below 65 nits at their lowest setting.
+- **Rule, replacing the old one:** the light at the lowest step is the user's value, else a review's measurement of the model, else a tenth of the maximum, marked "Assumed" on the page. It is never 0, and the estimate is shown at the lowest step too. The LG at 1% now reads about 58 nits.
+- **Not known:** how far a unit's lowest step strays from its model's measurement, and whether every monitor's brightness setting is close to a straight line in light between its two ends. Nothing on the test desk has been measured with a light meter.
+- **For the planning thread:** a tenth of the maximum is an assumption, a typical figure rather than the monitor's own. The page says so. If the product should rather say nothing at the low end without a measurement, that is a decision to make.
+
 ## 29 November 2026 · Brightness in nits: makers' data sheets, and a card that asks
 
 The owner saw nits on the LG and none on the Lenovo, and asked for the cause and a proper fix. The cause, measured (see `docs/feasibility.md`, "Why the Lenovo shows no nits"): the Lenovo P32p-20 on HDMI gives its brightness nowhere the Mac can read, so by the rule of the first entry it had no estimate, and its card did not say so. The owner chose a list of makers' figures built into the app, no network at run time, with the card asking where the list has nothing. Built on `claude/nits-readout`.
@@ -22,7 +31,7 @@ The owner saw nits on the LG and none on the Lenovo, and asked for the cause and
 The owner asked for nits next to the brightness percentage and first chose both numbers inside the bar. After trying it on the desk, they chose a bubble above the end of the fill instead: the bar keeps the percentage alone, and a card whose monitor has a maximum is 27 points taller for the bubble's room. Built on `claude/nits-readout`. Probe results are in `docs/feasibility.md` ("What the Mac knows about a display's nits"), on a Mac17,9 with macOS 27.2.1, with the Lenovo P32p-20 on HDMI and the LG SDQHD on USB-C.
 
 - **For an external monitor, the Mac knows only what its EDID says.** The LG's HDR static metadata gives a maximum of 295 nits; its data sheet says 300. The Lenovo's EDID 1.3 says nothing, and no other source has a figure. The registry's `Luminance` and `BLNitsCap` repeat the EDID and are undocumented, so the app reads the EDID itself.
-- **The EDID's minimum is the black level**, the darkest the panel shows, not how bright white is at the lowest backlight step. **Rule:** an estimate never takes it as its low end. Without the user's figure for the lowest step, the estimate starts from 0, the page says it reads low near the bottom, and nothing is shown at the lowest step rather than "0 nits".
+- **The EDID's minimum is the black level**, the darkest the panel shows, not how bright white is at the lowest backlight step. **Rule:** an estimate never takes it as its low end. Without the user's figure for the lowest step, the estimate starts from 0, the page says it reads low near the bottom, and nothing is shown at the lowest step rather than "0 nits". (Replaced on 30 November: a monitor's lowest step is lit. See that entry.)
 - **Software dimming scales light by its gain to the power of the gamma**, 2.2, because it multiplies the picture's values, not its light.
 - **The estimate says what it is based on**: an approximately-equal sign, the bar's tooltip, and a line on the display's page naming the source of the maximum (Reported or Entered). A value the user enters wins over the monitor's, and clearing it brings the monitor's back. No monitor here has been measured with a light meter.
 - **Architecture:** the reserved "mapping from the scale to nits per display" is now `NitsScale` in `Brightness.swift`. The two values are settings of the display record (`nitsMaximum`, `nitsMinimum`), set through the engine as `FeatureRegistry.withNits`, layered on `withSkin`. The display's snapshot carries the EDID's luminance. Scope: external monitors whose brightness goes over DDC, in SDR.

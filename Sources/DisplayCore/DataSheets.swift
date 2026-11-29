@@ -21,13 +21,19 @@ public struct DataSheetEntry: Sendable, Equatable {
     public let edidName: String
     /// Typical brightness at 100%, in nits.
     public let nits: Double
+    /// The light of white at the lowest brightness step, in nits, where a review measured it.
+    public let lowest: Double?
+    /// Who measured it: "RTINGS".
+    public let lowestMeasuredBy: String?
 
-    init(_ maker: String, _ model: String, vendors: [String], edid edidName: String, nits: Double) {
+    init(_ maker: String, _ model: String, vendors: [String], edid edidName: String, nits: Double, lowest: (nits: Double, by: String)? = nil) {
         self.maker = maker
         self.model = model
         self.vendors = vendors
         self.edidName = edidName
         self.nits = nits
+        self.lowest = lowest?.nits
+        self.lowestMeasuredBy = lowest?.by
     }
 }
 
@@ -112,8 +118,20 @@ public enum DataSheets {
 
     /// One maker's rows: the model as sold, its EDID name, and its typical nits.
     private static func sheet(_ maker: String, vendors: [String], _ rows: [(model: String, edid: String, nits: Double)]) -> [DataSheetEntry] {
-        rows.map { DataSheetEntry(maker, $0.model, vendors: vendors, edid: $0.edid, nits: $0.nits) }
+        rows.map { DataSheetEntry(maker, $0.model, vendors: vendors, edid: $0.edid, nits: $0.nits, lowest: measuredLowest["\(maker) \($0.model)"]) }
     }
+
+    /// The light at the lowest brightness step, as reviews measured it, in November 2026. No
+    /// maker publishes it. The share of the maximum runs from 8% to 19% here, a tenth in the
+    /// middle: `NitsScale.typicalLowestShare`.
+    static let measuredLowest: [String: (nits: Double, by: String)] = [
+        "Dell UltraSharp U2720Q": (29, "RTINGS"),
+        "Dell UltraSharp U2723QE": (33, "RTINGS"),
+        "Dell UltraSharp U3223QE": (36, "RTINGS"),
+        "ASUS ProArt PA278CV": (38, "RTINGS"),
+        "ASUS ProArt PA278QV": (55, "RTINGS"),
+        "LG DualUp 28MQ780": (56, "Tom's Hardware"),
+    ]
 
     /// Words a maker puts before the model in an EDID name, as `key` writes them.
     static let makerWords: [String] = ["LENOVO", "THINKVISION", "LEN", "DELL", "BENQ", "ASUS", "HP", "LG"]

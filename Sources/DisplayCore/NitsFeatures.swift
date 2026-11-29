@@ -2,8 +2,9 @@ import Foundation
 
 // Brightness in nits: an estimate above the brightness bar, from the maximum the user enters,
 // the maker's data sheet (DataSheets.swift) or the monitor's EDID, and the light at the lowest
-// step when the user enters it. The mapping is `NitsScale`, in Brightness.swift. Both values
-// are settings of the display record.
+// step the user enters, a review measured, or a tenth of the maximum. The mapping is
+// `NitsScale`, in Brightness.swift. Both values the user enters are settings of the display
+// record.
 
 extension FeatureID {
     public static let nitsMaximum = FeatureID(rawValue: "nitsMaximum")
@@ -15,7 +16,7 @@ extension FeatureRegistry {
     public static let nitsFeatures: [FeatureDescriptor] = [
         FeatureDescriptor(.nitsMaximum, title: "Nits at 100%", summary: "The monitor's brightness at 100%, in nits, for the estimate above the brightness bar. none goes back to the maker's data sheet or what the monitor reports.",
                           kind: .choice, operations: [.get, .set]),
-        FeatureDescriptor(.nitsMinimum, title: "Nits at the lowest step", summary: "The light of white at the monitor's lowest brightness step, in nits. It makes the estimate closer near the bottom.",
+        FeatureDescriptor(.nitsMinimum, title: "Nits at the lowest step", summary: "The light of white at the monitor's lowest brightness step, in nits. none goes back to a review's measurement of the model, or a tenth of the maximum.",
                           kind: .choice, operations: [.get, .set]),
     ]
 
@@ -33,7 +34,7 @@ extension FeatureRegistry {
             example: "display16x set nitsMaximum 350 --tag 1"
         ),
         .nitsMinimum: FeatureUsage(
-            values: "a number of nits below the maximum, measured or from the data sheet, or none. Without it the estimate reads low near the bottom and says nothing at the lowest step",
+            values: "a number of nits below the maximum, measured or from the data sheet, or none to go back to a review's measurement of the model, or else a tenth of the maximum, typical of measured monitors",
             example: "display16x set nitsMinimum 40 --tag 1"
         ),
     ]
@@ -118,6 +119,9 @@ public final class NitsCommands: CommandExtension {
     private func report(_ feature: FeatureID, tag: DisplayTag, name: String) -> DisplayResult {
         let effective = settings.effective(tag)
         if feature == .nitsMinimum {
+            if let scale = controls.nitsScale(for: tag), let low = scale.minimum {
+                return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .number(low), detail: NitsCommands.lowestBasis(scale))
+            }
             guard let low = effective.nitsMinimum else { return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .text("not known")) }
             return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .number(low), detail: "entered")
         }
@@ -126,6 +130,15 @@ public final class NitsCommands: CommandExtension {
             return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .text("not known"), detail: reason)
         }
         return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .number(scale.maximum), detail: NitsCommands.basis(scale))
+    }
+
+    /// Where the light at the lowest step comes from, in a few words.
+    public static func lowestBasis(_ scale: NitsScale) -> String {
+        switch scale.minimumSource {
+        case .entered: "entered"
+        case .measured: scale.sheet.map { "measured by \($0.lowestMeasuredBy ?? "a review") for the \($0.model)" } ?? "measured by a review"
+        case .assumed: "assumed: a tenth of the maximum, typical of measured monitors"
+        }
     }
 
     /// Where the maximum comes from, in a few words: "from Lenovo's data sheet for the

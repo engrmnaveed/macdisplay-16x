@@ -96,12 +96,33 @@ enum PanelText {
         }
         var text = "An estimate, not a measurement: a straight line from the lowest step to 100%, and software dimming below that. \(nitsNumber(scale.maximum)) nits at 100% is \(nitsOrigin(scale))."
         if scale.source == .dataSheet { text += " Enter your own figure to use it instead." }
-        if let low = scale.minimum {
-            text += " At the lowest step it is \(nitsNumber(low)) nits, the value you entered."
-        } else {
-            text += " Without the light at the lowest step the estimate reads low near the bottom, and none is shown at the lowest step."
-        }
+        text += " " + nitsLowestSentence(scale)
         return text
+    }
+
+    /// What the page says about the light at the lowest step.
+    static func nitsLowestSentence(_ scale: NitsScale) -> String {
+        guard let low = scale.minimum else { return "" }
+        let figure = "\(nitsNumber(low)) nits"
+        switch scale.minimumSource {
+        case .entered:
+            return "At the lowest step it is \(figure), the value you entered."
+        case .measured:
+            let model = scale.sheet.map { "the \($0.model)" } ?? "this model"
+            return "At the lowest step it is \(figure), as \(scale.sheet?.lowestMeasuredBy ?? "a review") measured \(model)."
+        case .assumed:
+            return "At the lowest step it is about \(figure), assumed: a tenth of the maximum, typical of measured monitors. Enter the light at the lowest step for a closer estimate near the bottom."
+        }
+    }
+
+    /// The tag beside the lowest step on the display's page.
+    static func nitsLowestSource(_ scale: NitsScale?) -> String {
+        switch scale?.minimumSource {
+        case .entered: "Entered"
+        case .measured: "Measured"
+        case .assumed: "Assumed"
+        case nil: "Not known"
+        }
     }
 
     /// How a value bar draws a value known this way.

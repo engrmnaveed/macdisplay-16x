@@ -65,9 +65,9 @@ for look in light dark; do
     webp "$surfaces/settings-appearance-$look.png" "settings-appearance-$look"
     # Sections of a display's page, inside the panel's edge. They start below Brightness in
     # nits, which the LG has from its data sheet.
-    "$tool" crop 30 1798 708 1160 "$surfaces/detail-color-on-$look.png" "$work/hdr-color.png"
+    "$tool" crop 30 1770 708 1160 "$surfaces/detail-color-on-$look.png" "$work/hdr-color.png"
     webp "$work/hdr-color.png" "hdr-color-$look"
-    "$tool" crop 30 1798 708 590 "$surfaces/detail-scaling-waiting-$look.png" "$work/more-sizes.png"
+    "$tool" crop 30 1770 708 590 "$surfaces/detail-scaling-waiting-$look.png" "$work/more-sizes.png"
     webp "$work/more-sizes.png" "more-sizes-$look"
     # The menu bar icon in its three states, without the rest of the menu bar.
     for state in normal attention safe-mode; do
