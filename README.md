@@ -14,7 +14,7 @@ Hardware brightness and volume, keys that reach the monitor, every text size it 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/panel-dark.webp">
-  <img src="docs/assets/panel-light.webp" width="360" alt="The Display 16X panel with two monitors. Each card has a full-width brightness bar with the percentage inside, and for the LG an estimate in nits, and a text-size strip with the size in use. The first card says No volume control; the second has a volume bar and its input. Scenes sit along the top, Arrange and Settings along the bottom.">
+  <img src="docs/assets/panel-light.webp" width="360" alt="The Display 16X panel with two monitors. Each card has a full-width brightness bar with the percentage inside, and for the LG an estimate in nits in a bubble above it, and a text-size strip with the size in use. The first card says No volume control; the second has a volume bar and its input. Scenes sit along the top, Arrange and Settings along the bottom.">
 </picture>
 
 <sub>Free and open source, by <a href="https://16xbrains.com/">16X Brains</a>.</sub>

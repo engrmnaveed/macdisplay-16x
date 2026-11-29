@@ -73,7 +73,7 @@ enum PanelText {
     /// What the estimate is based on, for the display's page.
     static func nitsBasis(_ card: PanelModel.Card) -> String {
         guard let scale = card.nits else {
-            return "This monitor does not report its brightness. Enter its maximum from the data sheet, and an estimate in nits shows next to the percentage."
+            return "This monitor does not report its brightness. Enter its maximum from the data sheet, and an estimate in nits shows above its brightness bar."
         }
         var text = "An estimate, not a measurement: a straight line from the lowest step to 100%, and software dimming below that. \(nitsNumber(scale.maximum)) nits at 100% is \(scale.source == .entered ? "the value you entered" : "what the monitor reports in its EDID")."
         if let low = scale.minimum {

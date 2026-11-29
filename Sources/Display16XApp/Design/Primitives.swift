@@ -224,8 +224,9 @@ struct ValueBar: View {
     /// Makes the symbol a button, for example to mute.
     var symbolAction: (() -> Void)?
     var symbolLabel = ""
-    /// A second, smaller value after the number, worked out from the value shown, such as an
-    /// estimate in nits. Nil shows the number alone.
+    /// A second value worked out from the value shown, such as an estimate in nits, in a
+    /// bubble above the fill's end. The bar keeps room for it while this is set, so the card
+    /// does not change height where it has no value. Nil shows the number alone.
     var secondary: ((Double) -> String?)?
     /// The tooltip while the value is confirmed.
     var note = ""
@@ -252,29 +253,21 @@ struct ValueBar: View {
         GeometryReader { geometry in
             let width: CGFloat = geometry.size.width
             let filled: CGFloat = BarGeometry.fill(width: width, value: shown, minimum: Skin.size.symbolColumn)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Skin.color.track)
-                Capsule().fill(isEnabled ? Skin.color.accent : Skin.color.hairline).frame(width: filled)
-                // The grip stays clear of the number at the trailing end.
-                if isLifted, filled < width - Skin.size.valueColumn - Skin.space.l * 2 {
-                    Capsule()
-                        .fill(Skin.color.onAccent)
-                        .frame(width: Skin.size.edgeStrong * 2, height: Skin.size.bar / 2)
-                        .offset(x: max(filled - Skin.space.m, Skin.size.symbolColumn))
-                        .accessibilityHidden(true)
+            track(width: width, filled: filled)
+                .scaleEffect(x: 1, y: ValueBar.drawnScale(dragging: isDragging))
+                // Over the room kept above the bar: it takes no place of its own.
+                .overlay(alignment: .topLeading) {
+                    if let second = secondary?(shown) {
+                        BarBubble(
+                            text: second, width: width, filled: filled,
+                            tint: isEnabled ? Skin.color.text : Skin.color.textTertiary,
+                            isFaint: certainty == .remembered
+                        )
+                        .offset(y: -BarBubble.room)
+                    }
                 }
-                number(isEnabled ? Skin.color.text : Skin.color.textTertiary)
-                number(isEnabled ? Skin.color.onAccent : Skin.color.textTertiary)
-                    .mask(alignment: .leading) { Rectangle().frame(width: filled) }
-                BarSymbol(symbol: symbol, action: isEnabled ? symbolAction : nil, label: symbolLabel, tint: isEnabled ? nil : Skin.color.textTertiary)
-            }
-            // A rounded rectangle as round as the capsule: a stroked capsule ticks at its ends.
-            .overlay(RoundedRectangle(cornerRadius: Skin.size.bar / 2, style: .circular).edge(isLifted ? Skin.color.accent : Color.clear, width: Skin.size.edgeStrong))
-            .contentShape(Capsule())
-            .gesture(drag(width: width), including: isEnabled ? .all : .none)
         }
         .frame(height: Skin.size.bar)
-        .scaleEffect(x: 1, y: ValueBar.drawnScale(dragging: isDragging))
         .animation(Skin.animation(reduceMotion: reduceMotion), value: isLifted)
         .animation(Skin.animation(reduceMotion: reduceMotion), value: isDragging)
         .onHover { (inside: Bool) in hovering.wrappedValue = inside }
@@ -287,6 +280,32 @@ struct ValueBar: View {
                 .accessibilityValue(Text(verbatim: secondary?(shown).map { "\(spoken), \($0)" } ?? spoken))
                 .disabled(!isEnabled)
         }
+        .padding(.top, secondary == nil ? 0 : BarBubble.room)
+    }
+
+    /// The track, the fill, the number and the symbol: the part that takes the pointer.
+    private func track(width: CGFloat, filled: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(Skin.color.track)
+            Capsule().fill(isEnabled ? Skin.color.accent : Skin.color.hairline).frame(width: filled)
+            // The grip stays clear of the number at the trailing end.
+            if isLifted, filled < width - Skin.size.valueColumn - Skin.space.l * 2 {
+                Capsule()
+                    .fill(Skin.color.onAccent)
+                    .frame(width: Skin.size.edgeStrong * 2, height: Skin.size.bar / 2)
+                    .offset(x: max(filled - Skin.space.m, Skin.size.symbolColumn))
+                    .accessibilityHidden(true)
+            }
+            number(isEnabled ? Skin.color.text : Skin.color.textTertiary)
+            number(isEnabled ? Skin.color.onAccent : Skin.color.textTertiary)
+                .mask(alignment: .leading) { Rectangle().frame(width: filled) }
+            BarSymbol(symbol: symbol, action: isEnabled ? symbolAction : nil, label: symbolLabel, tint: isEnabled ? nil : Skin.color.textTertiary)
+        }
+        // A rounded rectangle as round as the capsule: a stroked capsule ticks at its ends.
+        .overlay(RoundedRectangle(cornerRadius: Skin.size.bar / 2, style: .circular).edge(isLifted ? Skin.color.accent : Color.clear, width: Skin.size.edgeStrong))
+        .contentShape(Capsule())
+        .gesture(drag(width: width), including: isEnabled ? .all : .none)
+        .frame(width: width, height: Skin.size.bar)
     }
 
     /// How much taller the bar is drawn: a little while it is dragged. Only drawn: its place
@@ -295,7 +314,7 @@ struct ValueBar: View {
         dragging ? Skin.size.barDragScale : 1
     }
 
-    /// The number at the trailing end, and the second value after it, in one color.
+    /// The number at the trailing end, in one color.
     private func number(_ color: Color) -> some View {
         HStack(spacing: Skin.space.s) {
             Spacer(minLength: 0)
@@ -308,15 +327,6 @@ struct ValueBar: View {
                 .animation(Skin.animation(reduceMotion: reduceMotion), value: percent)
                 .lineLimit(1)
                 .fixedSize()
-            if let second = secondary?(shown) {
-                // Quieter by size only: a lighter color would fail the contrast it needs.
-                Text(verbatim: second)
-                    .font(Skin.type.valueSmall)
-                    .foregroundStyle(color)
-                    .opacity(certainty == .remembered ? 0.6 : 1)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
         }
         .padding(.trailing, Skin.space.l)
         .accessibilityHidden(true)
@@ -340,6 +350,84 @@ struct ValueBar: View {
         guard isEnabled else { return .ignored }
         change(BarGeometry.stepped(value, by: steps, count: Skin.size.segmentCount), true)
         return .handled
+    }
+}
+
+/// A second value in a bubble above a value bar, its point at the fill's end. It moves with
+/// the fill and stays inside the bar's width.
+struct BarBubble: View {
+    let text: String
+    let width: CGFloat
+    let filled: CGFloat
+    let tint: Color
+    /// Drawn fainter, as the number is, while the value is only remembered.
+    var isFaint = false
+
+    /// The room the bar keeps above itself for the bubble and its point.
+    static var room: CGFloat { Skin.size.bubble + Skin.size.bubblePoint + Skin.space.xxs }
+
+    /// Where the bubble's leading edge goes: centered on the fill's end, inside the bar.
+    nonisolated static func leading(bubble: CGFloat, width: CGFloat, filled: CGFloat) -> CGFloat {
+        min(max(filled - bubble / 2, 0), max(width - bubble, 0))
+    }
+
+    var body: some View {
+        let shape = BubbleShape(width: width, filled: filled, point: Skin.size.bubblePoint, radius: Skin.radius.stop)
+        Text(verbatim: text)
+            .font(Skin.type.valueSmall)
+            .foregroundStyle(tint)
+            .opacity(isFaint ? 0.6 : 1)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, Skin.space.m)
+            .frame(height: Skin.size.bubble)
+            .padding(.bottom, Skin.size.bubblePoint)
+            .background(shape.fill(Skin.color.surface))
+            .overlay(shape.edge(Skin.color.hairline, width: Skin.size.hairline))
+            .shadow(color: Skin.color.shadow, radius: Skin.size.bubbleShadow, y: Skin.size.hairline)
+            .alignmentGuide(.leading) { (size: ViewDimensions) in -BarBubble.leading(bubble: size.width, width: width, filled: filled) }
+            // A frame as wide as the bar places the bubble by that guide.
+            .frame(width: width, alignment: .leading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A rounded box with a point under it toward the fill's end, as one outline.
+struct BubbleShape: InsettableShape {
+    /// The bar's width and where its fill ends, to aim the point.
+    let width: CGFloat
+    let filled: CGFloat
+    /// The point's height, and the box's corner radius, from the skin.
+    let point: CGFloat
+    let radius: CGFloat
+    /// Drawn this far inside, so an edge stays within the bubble.
+    var inset: CGFloat = 0
+
+    func inset(by amount: CGFloat) -> BubbleShape {
+        var shape = self
+        shape.inset += amount
+        return shape
+    }
+
+    func path(in full: CGRect) -> Path {
+        // The point is aimed in the full frame, the one the bubble was placed by.
+        let leading: CGFloat = BarBubble.leading(bubble: full.width, width: width, filled: filled)
+        let rect = full.insetBy(dx: inset, dy: inset)
+        let box = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height - point)
+        let radius: CGFloat = max(min(self.radius - inset, box.height / 2), 0)
+        let tip: CGFloat = full.minX + min(max(filled - leading, radius + point + inset), full.width - radius - point - inset)
+        var path = Path()
+        path.move(to: CGPoint(x: box.minX + radius, y: box.minY))
+        path.addArc(tangent1End: CGPoint(x: box.maxX, y: box.minY), tangent2End: CGPoint(x: box.maxX, y: box.maxY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: box.maxX, y: box.maxY), tangent2End: CGPoint(x: box.minX, y: box.maxY), radius: radius)
+        path.addLine(to: CGPoint(x: tip + point, y: box.maxY))
+        path.addLine(to: CGPoint(x: tip, y: rect.maxY))
+        path.addLine(to: CGPoint(x: tip - point, y: box.maxY))
+        path.addArc(tangent1End: CGPoint(x: box.minX, y: box.maxY), tangent2End: CGPoint(x: box.minX, y: box.minY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: box.minX, y: box.minY), tangent2End: CGPoint(x: box.maxX, y: box.minY), radius: radius)
+        path.closeSubpath()
+        return path
     }
 }
 

@@ -116,6 +116,11 @@ struct Theme: Sendable {
         var hairline: CGFloat
         var edgeStrong: CGFloat
         var whyMark: CGFloat
+        /// The bubble above a value bar that carries a second value, such as nits: its height,
+        /// the point toward the fill's end, and its shadow.
+        var bubble: CGFloat
+        var bubblePoint: CGFloat
+        var bubbleShadow: CGFloat
         var ring: CGFloat
         var ringLine: CGFloat
         var countdownLine: CGFloat
@@ -337,7 +342,7 @@ extension Theme {
             panelWidth: 340, panelScreenShare: 0.86, panelMaxHeight: 720,
             bar: 26, barDragScale: 1.12, chip: 26, control: 24, stop: 28, stopLetterLarge: 17, stopLetterSmall: 9, stopDot: 3.5,
             symbolColumn: 30, valueColumn: 38, glyph: 22, glyphColumn: 40, glyphLine: 1.5,
-            hairline: 1, edgeStrong: 1.5, whyMark: 20,
+            hairline: 1, edgeStrong: 1.5, whyMark: 20, bubble: 20, bubblePoint: 5, bubbleShadow: 3,
             ring: 54, ringLine: 4, countdownLine: 2, segment: 6, segmentCount: 16,
             mapHeight: 118, miniMap: CGSize(width: 72, height: 44),
             hudWidth: 280, noticeWidth: 400, keepWindowWidth: 380, offerWidth: 400,

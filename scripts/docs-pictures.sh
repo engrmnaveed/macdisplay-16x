@@ -43,7 +43,7 @@ for look in light dark; do
     # The panel, whole: the README's hero and the panel page.
     webp "$surfaces/panel-home-$look.png" "panel-$look"
     # One card from the panel: the second display, with brightness, text size, volume and input.
-    "$tool" crop 46 520 676 480 "$surfaces/panel-home-$look.png" "$work/card.png"
+    "$tool" crop 46 520 676 534 "$surfaces/panel-home-$look.png" "$work/card.png"
     webp "$work/card.png" "card-$look"
     # The first display's card, whose monitor ignores volume: "No volume control" in its place.
     "$tool" crop 46 120 676 420 "$surfaces/panel-home-$look.png" "$work/card-no-volume.png"

@@ -4,7 +4,7 @@
 
 ### New
 
-- The brightness bar shows an estimate in nits next to the percentage, such as "68%  ≈ 200 nits", for a monitor whose maximum is known: from the monitor itself (the LG SDQHD says 295 nits), or entered on its page under Brightness in nits from its data sheet. A monitor that does not say shows the percentage alone. The figure is an estimate, says so, and says what it is based on. `display16x set nitsMaximum 350 --tag 1` sets it from the command line, and `display16x get brightness` adds the estimate.
+- The brightness bar shows an estimate in nits in a small bubble above it, such as "≈ 200 nits", which follows the end of the fill as you drag, for a monitor whose maximum is known: from the monitor itself (the LG SDQHD says 295 nits), or entered on its page under Brightness in nits from its data sheet. A monitor that does not say shows the percentage alone. The figure is an estimate, says so, and says what it is based on. `display16x set nitsMaximum 350 --tag 1` sets it from the command line, and `display16x get brightness` adds the estimate.
 
 ## 0.5.2
 

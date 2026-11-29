@@ -10,7 +10,7 @@ Change a monitor's own backlight, contrast and speaker volume from the menu bar,
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/card-dark.webp">
-  <img src="../assets/card-light.webp" width="320" align="right" alt="A display card: the name LG SDQHD and USB-C, a brightness bar at 68% with about 200 nits, the text-size strip, a volume bar at 44% and the input DisplayPort 1.">
+  <img src="../assets/card-light.webp" width="320" align="right" alt="A display card: the name LG SDQHD and USB-C, a brightness bar at 68% with about 200 nits in a bubble above it, the text-size strip, a volume bar at 44% and the input DisplayPort 1.">
 </picture>
 
 ### Use it
@@ -34,7 +34,7 @@ The display's page says it in words, such as **✓ The display says 68%**.
 
 ### Brightness in nits
 
-When Display 16X knows a monitor's maximum, the bar also shows roughly how bright it is: **68%  ≈ 200 nits**. Point at the bar to see what the figure is based on.
+When Display 16X knows a monitor's maximum, a bubble above the bar shows roughly how bright it is, such as **≈ 200 nits**. It sits over the end of the fill and moves with it as you drag. Point at the bar to see what the figure is based on.
 
 - **It is an estimate**, not a measurement: a straight line up to the maximum, and software dimming below the monitor's lowest step.
 - **The maximum** comes from the monitor when it says it, in the data it sends the Mac (the EDID), as the LG SDQHD does. A value you enter wins.

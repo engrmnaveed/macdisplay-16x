@@ -1,6 +1,6 @@
 import Foundation
 
-// Brightness in nits: an estimate next to the percentage, from the maximum the monitor's EDID
+// Brightness in nits: an estimate above the brightness bar, from the maximum the monitor's EDID
 // gives or the user enters, and the light at the lowest step when the user enters it. The
 // mapping is `NitsScale`, in Brightness.swift. Both values are settings of the display record.
 
@@ -12,7 +12,7 @@ extension FeatureID {
 extension FeatureRegistry {
     /// The two values the estimate in nits is built from.
     public static let nitsFeatures: [FeatureDescriptor] = [
-        FeatureDescriptor(.nitsMaximum, title: "Nits at 100%", summary: "The monitor's brightness at 100%, in nits, for the estimate next to the percentage. none goes back to what the monitor reports.",
+        FeatureDescriptor(.nitsMaximum, title: "Nits at 100%", summary: "The monitor's brightness at 100%, in nits, for the estimate above the brightness bar. none goes back to what the monitor reports.",
                           kind: .choice, operations: [.get, .set]),
         FeatureDescriptor(.nitsMinimum, title: "Nits at the lowest step", summary: "The light of white at the monitor's lowest brightness step, in nits. It makes the estimate closer near the bottom.",
                           kind: .choice, operations: [.get, .set]),
