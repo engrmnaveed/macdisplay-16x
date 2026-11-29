@@ -58,9 +58,12 @@ public final class DisplayChannels: @unchecked Sendable {
     }
 
     /// Looks one display's channel up again, after a send found it gone. Runs on that
-    /// display's queue. Returns nil when the system offers none for the display now.
+    /// display's queue. Returns nil when the system offers none for the display now, which
+    /// happens for a moment while a display wakes. The list is then left as it is: a
+    /// topology read on the main thread may have put a good channel there meanwhile, and
+    /// the next command asks again in any case.
     public func renew(_ display: SystemDisplayID) -> (any DisplayChannel)? {
-        let fresh = lookup()[display]
+        guard let fresh = lookup()[display] else { return nil }
         lock.withLock { channels[display] = fresh }
         return fresh
     }
@@ -159,7 +162,9 @@ public final class DDCDisplayController: DisplayController, @unchecked Sendable 
 
     /// What the user reads when the channel to a monitor is gone and no working one took
     /// its place. It follows the monitor's name or "because", as every failure reason does.
-    public static let lostChannelReason = "Display 16X lost its control channel to this monitor (unplug the monitor and plug it in again, or quit and reopen Display 16X)"
+    /// "Try again" comes first because it is true: every command looks for the channel
+    /// once more, and a display that is still waking has one a moment later.
+    public static let lostChannelReason = "Display 16X lost its control channel to this monitor (try again, and if it stays, unplug the monitor and plug it in again, or quit and reopen Display 16X)"
 
     /// Names the monitor in log lines.
     private let name: String

@@ -232,6 +232,22 @@ struct ChannelRenewalTests {
         #expect(await rig.controller.detect().outcome == .noChannel)
     }
 
+    @Test("A renewal that finds nothing leaves the list alone, so a channel the topology read put there meanwhile is kept")
+    func failedRenewalKeepsTheList() async {
+        let rig = makeRig()
+        rig.first.kill()
+        #expect(rig.channels.renew(display) == nil)
+        #expect(rig.channels.channel(for: display)?.identity == 0x100)
+
+        // The wake's topology read hands over the new service while a renewal finds nothing.
+        let second = FakeChannel(identity: 0x200, monitor: rig.monitor)
+        rig.channels.replaceAll(with: [display: second])
+        #expect(rig.channels.renew(display) == nil)
+        #expect(rig.channels.channel(for: display)?.identity == 0x200)
+        #expect(await rig.controller.write(.hardwareBrightness, raw: 35, access: .standard) == .written)
+        #expect(rig.system.lookups == 2, "the write itself needed none")
+    }
+
     @Test("A display with no channel in the list fails as lost, and is found by the next send once macOS offers one")
     func channelAppearsLater() async {
         let rig = makeRig()
