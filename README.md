@@ -14,7 +14,7 @@ Hardware brightness and volume, keys that reach the monitor, every text size it 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/panel-dark.webp">
-  <img src="docs/assets/panel-light.webp" width="360" alt="The Display 16X panel with two monitors. Each card has a full-width brightness bar with the percentage inside and a text-size strip with the size in use. The first card says No volume control; the second has a volume bar and its input. Scenes sit along the top, Arrange and Settings along the bottom.">
+  <img src="docs/assets/panel-light.webp" width="360" alt="The Display 16X panel with two monitors. Each card has a full-width brightness bar with the percentage inside, and for the LG an estimate in nits, and a text-size strip with the size in use. The first card says No volume control; the second has a volume bar and its input. Scenes sit along the top, Arrange and Settings along the bottom.">
 </picture>
 
 <sub>Free and open source, by <a href="https://16xbrains.com/">16X Brains</a>.</sub>
@@ -117,7 +117,7 @@ Six ready-made looks or two colors of your own, kept readable in light, dark and
 <td align="center" width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/display-page-dark.webp">
-  <img src="docs/assets/display-page-light.webp" width="300" alt="A display's page: refresh rate, rotation and contrast; where its brightness comes from and the value the display reports; main display, mirroring and disconnect.">
+  <img src="docs/assets/display-page-light.webp" width="300" alt="A display's page: refresh rate, rotation and contrast; where its brightness comes from and the value the display reports; and its brightness in nits, estimated from the maximum the monitor reports.">
 </picture>
 <br><b>A display's page</b><br><sub>Refresh rate, rotation, contrast, its place on the desk</sub>
 </td>

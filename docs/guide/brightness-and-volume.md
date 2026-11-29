@@ -6,11 +6,11 @@ Change a monitor's own backlight, contrast and speaker volume from the menu bar,
 
 | Panel | Display page | Keys | Settings | Command line |
 |:-:|:-:|:-:|:-:|:-:|
-| Brightness, volume, mute, input | Contrast, where brightness comes from | Brightness, volume, mute | Keys, dimming | Everything |
+| Brightness, volume, mute, input | Contrast, where brightness comes from, nits | Brightness, volume, mute | Keys, dimming | Everything |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/card-dark.webp">
-  <img src="../assets/card-light.webp" width="320" align="right" alt="A display card: the name LG SDQHD and USB-C, a brightness bar at 68%, the text-size strip, a volume bar at 44% and the input DisplayPort 1.">
+  <img src="../assets/card-light.webp" width="320" align="right" alt="A display card: the name LG SDQHD and USB-C, a brightness bar at 68% with about 200 nits, the text-size strip, a volume bar at 44% and the input DisplayPort 1.">
 </picture>
 
 ### Use it
@@ -31,6 +31,18 @@ Change a monitor's own backlight, contrast and speaker volume from the menu bar,
 | The same, dimmed | The value the app remembers, for example just after a wake |
 
 The display's page says it in words, such as **✓ The display says 68%**.
+
+### Brightness in nits
+
+When Display 16X knows a monitor's maximum, the bar also shows roughly how bright it is: **68%  ≈ 200 nits**. Point at the bar to see what the figure is based on.
+
+- **It is an estimate**, not a measurement: a straight line up to the maximum, and software dimming below the monitor's lowest step.
+- **The maximum** comes from the monitor when it says it, in the data it sends the Mac (the EDID), as the LG SDQHD does. A value you enter wins.
+- **A monitor that does not say it** shows the percentage alone. Click the sliders button on its card, and under **Brightness in nits** type the maximum from its data sheet next to **At 100%**, then press Return.
+- **Lowest step** is optional: how bright white is at the monitor's lowest brightness, measured or from the data sheet. Without it the estimate reads low near the bottom, and none is shown at the lowest step.
+- **Clear a field** to take your value away. Without your maximum, the monitor's own comes back, or the percentage alone.
+
+From the command line: `display16x set nitsMaximum 350 --tag 1`. `display16x get brightness` adds the estimate.
 
 ### When a monitor does not take a value
 
@@ -99,6 +111,7 @@ display16x step volume -1 --tag 2
 display16x toggle mute --tag 2
 display16x set contrast 70% --tag 1
 display16x set restoreAfterWake on --tag 2
+display16x set nitsMaximum 350 --tag 1
 ```
 
 `get` says whether the value was read back from the monitor or only sent. See the [command line](command-line.md) page for more.
@@ -115,5 +128,6 @@ display16x set restoreAfterWake on --tag 2
 > - Software dimming has not been checked with a color profile of your own or with Night Shift. While a profile of your own is assigned through the app, dimming pauses.
 > - "Put my values back after sleep" is unit-tested. Neither test monitor ever lost a value, so it has never had to repair one.
 > - Changes made over DDC stay in the monitor after the app quits.
+> - Nits are estimated for external monitors whose brightness goes over DDC, in SDR. The built-in panel, HDR and brightness above SDR white show no nits yet. Nobody on the test desk has measured a monitor with a light meter, so the estimate has not been compared with one.
 
 <p align="center"><sub><a href="panel.md">← The panel</a> · <a href="../user-guide.md">User guide</a> · <a href="text-size.md">Text size and resolution →</a></sub></p>

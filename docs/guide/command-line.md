@@ -47,6 +47,7 @@ display16x  set   brightness 60%    --tag 1  --try
 | Switches | `on`, `off` |
 | Resolution | `2560x1440`, `"1920x1080 hidpi @60"`, `default`, `native`, `previous`, `largest`, `smallest`, `favourite:1` |
 | Rotation | `0`, `90`, `180`, `270` |
+| Nits, for `nitsMaximum` and `nitsMinimum` | `350`, `350 nits`, `none` to take your value away |
 | Placement | `left`, `right`, `above`, `below`, with `:start`, `:center` or `:end` |
 | Keys for a shortcut | `ctrl+opt+1`, `cmd+shift+f13` |
 
