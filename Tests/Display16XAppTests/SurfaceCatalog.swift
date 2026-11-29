@@ -27,13 +27,13 @@ enum SurfaceCatalog {
     // MARK: Desks
 
     /// Two monitors, started and checked.
-    static func desk(safeMode: Bool = false, softwareDimming: Bool = false, firstRun: Bool = false, configure: ((SampleDesk) -> Void)? = nil) async -> SampleDesk {
+    static func desk(safeMode: Bool = false, softwareDimming: Bool = false, firstRun: Bool = false, lenovoName: String? = nil, configure: ((SampleDesk) -> Void)? = nil) async -> SampleDesk {
         let desk = SampleDesk(safeMode: safeMode, firstRun: firstRun) { document in
             if softwareDimming { document.global.colorTablesEnabled = true }
         }
         configure?(desk)
         desk.context.permissions.refresh()
-        desk.plugBoth()
+        desk.plugBoth(lenovoName: lenovoName)
         await desk.start()
         return desk
     }
@@ -161,14 +161,18 @@ enum SurfaceCatalog {
         try shootPanel(session, desk, "detail-say-why", group: "detail", title: "A display's page, with what it does not offer", start: .display(lenovo), maxHeight: 1400)
         try shootPanel(session, desk, "detail-full", group: "detail", title: "A display's page, every control present", start: .display(lg), maxHeight: 1400)
 
-        // Brightness in nits for the Lenovo, which reports none: a maximum from its data sheet
+        // Brightness in nits for the Lenovo: a maximum of the user's own over the data sheet's,
         // and the light at its lowest step, entered on its page.
         let entered = await self.desk()
         let enteredLenovo = entered.tag(SampleDesk.lenovoID)
         await entered.send(.set, .nitsMaximum, on: enteredLenovo, value: .choice("350"))
         await entered.send(.set, .nitsMinimum, on: enteredLenovo, value: .choice("40"))
         try shootPanel(session, entered, "detail-nits-entered", group: "detail", title: "A display's page: nits entered for a monitor that reports none", start: .display(enteredLenovo), maxHeight: 1400)
-        try shootPanel(session, entered, "panel-nits-entered", group: "panel", title: "The panel: nits from the LG's EDID, and entered for the Lenovo")
+        try shootPanel(session, entered, "panel-nits-entered", group: "panel", title: "The panel: nits from the LG's data sheet, and entered for the Lenovo")
+
+        // A monitor that reports nothing and that no data sheet lists: its card asks.
+        let asking = await self.desk(lenovoName: "LEN N00-00")
+        try shootPanel(session, asking, "panel-nits-ask", group: "panel", title: "The panel: Add nits on a monitor that no data sheet lists")
 
         let dimming = await self.desk(softwareDimming: true)
         await dimming.send(.set, .brightness, on: dimming.tag(SampleDesk.lenovoID), value: .absolute(0.1), options: CommandOptions(verification: .readBack))

@@ -120,6 +120,9 @@ struct NitsSection: View {
     let card: PanelModel.Card
     @ObservedObject var model: PanelModel
 
+    /// Where the panel scrolls to when the page is opened from the card's Add nits.
+    static func anchor(_ tag: DisplayTag) -> String { "nits-\(tag.rawValue)" }
+
     var body: some View {
         SkinHeading(text: "Brightness in nits")
         SkinBlock {
@@ -134,7 +137,7 @@ struct NitsSection: View {
             LineRow(title: "At 100%") {
                 HStack(spacing: Skin.space.xs) {
                     if let scale = card.nits { MarkTag(text: PanelText.nitsSource(scale.source)) }
-                    NumberField(title: "Nits at 100% for \(card.name)", value: card.nits?.maximum, placeholder: "Data sheet", unit: "nits") { (text: String) in
+                    NumberField(title: "Nits at 100% for \(card.name)", value: card.nits?.maximum, placeholder: "Data sheet", unit: "nits", startsFocused: model.nitsAsked == card.tag) { (text: String) in
                         model.setNits(.nitsMaximum, text, tag: card.tag)
                     }
                 }
@@ -153,6 +156,7 @@ struct NitsSection: View {
                 .foregroundStyle(Skin.color.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .id(NitsSection.anchor(card.tag))
     }
 }
 

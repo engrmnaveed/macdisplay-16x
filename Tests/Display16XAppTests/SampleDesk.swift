@@ -179,14 +179,20 @@ final class SampleDesk {
 
     /// The two monitors of the test desk. The first has speakers nobody hears: it reports a
     /// volume control and ignores it. The second has every control and lists its inputs.
+    /// `lenovoName` names the first a model the data sheets do not list.
     @discardableResult
-    func plugBoth() -> (lenovo: SampleController, lg: SampleController) {
+    func plugBoth(lenovoName: String? = nil) -> (lenovo: SampleController, lg: SampleController) {
         let lenovo = SampleController.monitor(brightness: 53, contrast: 71, volume: 30, deaf: [.volume, .mute])
         let lg = SampleController.monitor(
             brightness: 68, contrast: 68, volume: 44, inputs: [0x0F, 0x10, 0x11, 0x1B],
             notes: ["replies have a non-standard header"]
         )
-        plug(SampleDesk.lenovo(), controller: lenovo, modes: SampleDesk.fourKModes, current: SampleDesk.mode(3200, 1800), frame: SampleDesk.lenovoFrame)
+        var first = SampleDesk.lenovo()
+        if let lenovoName {
+            first.identifiers.productName = lenovoName
+            first.name = lenovoName
+        }
+        plug(first, controller: lenovo, modes: SampleDesk.fourKModes, current: SampleDesk.mode(3200, 1800), frame: SampleDesk.lenovoFrame)
         plug(SampleDesk.lg(), controller: lg, modes: SampleDesk.tallModes, current: SampleDesk.mode(2304, 2048), frame: SampleDesk.lgFrame)
         return (lenovo, lg)
     }

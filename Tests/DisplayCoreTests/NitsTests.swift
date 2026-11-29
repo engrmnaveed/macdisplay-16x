@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import DisplayCore
 
-/// Brightness in nits: what the EDID gives, the mapping from the scale, which value wins, and
-/// the two values through the engine.
+/// Brightness in nits: what the EDID gives, the mapping from the scale, which value wins
+/// (entered, the maker's data sheet, the EDID), and the two values through the engine.
 @Suite("Brightness in nits")
 @MainActor
 struct NitsTests {
@@ -75,13 +75,23 @@ struct NitsTests {
         #expect(NitsScale.describe(0.4) == "< 1 nit")
     }
 
-    /// The LG with its EDID's luminance, and the Lenovo without.
-    private func makeRig() async -> Rig {
+    /// A monitor under a model name the data sheets do not list.
+    static func unlisted(_ snapshot: DisplaySnapshot, as name: String) -> DisplaySnapshot {
+        var renamed = snapshot
+        renamed.identifiers.productName = name
+        renamed.name = name
+        return renamed
+    }
+
+    /// The LG with its EDID's luminance, and the Lenovo without. Listed, they are the models
+    /// of the test desk, both in the data sheets; unlisted, the LG goes by a name LG gives
+    /// several models and the Lenovo by one no sheet has.
+    private func makeRig(listed: Bool = false) async -> Rig {
         let rig = Rig(features: .withNits)
         rig.engine.extensions = [NitsCommands(registry: rig.registry, settings: rig.settings, controls: rig.controls)]
-        var lg = Fixture.lg()
+        var lg = listed ? Fixture.lg() : NitsTests.unlisted(Fixture.lg(), as: "LG HDR 4K")
         lg.reportedLuminance = EDIDLuminance(maximum: 295.37, minimum: 0.298)
-        rig.plug(Fixture.lenovo())
+        rig.plug(listed ? Fixture.lenovo() : NitsTests.unlisted(Fixture.lenovo(), as: "LEN N00-00"))
         rig.plug(lg)
         await rig.start()
         return rig
@@ -91,7 +101,37 @@ struct NitsTests {
         rig.registry.liveDisplay(for: id)!.tag
     }
 
-    @Test("The maximum comes from the value entered, else the monitor's EDID, else nowhere: then no nits")
+    @Test("The maker's data sheet gives the maximum for a listed model, before the EDID; a value entered still wins, and clearing it brings the sheet back")
+    func dataSheet() async throws {
+        let rig = await makeRig(listed: true)
+        let lg = tag(rig, Fixture.lgID)
+        let lenovo = tag(rig, Fixture.lenovoID)
+        let lenovoScale = try #require(rig.controls.nitsScale(for: lenovo))
+        #expect(lenovoScale.source == .dataSheet)
+        #expect(lenovoScale.maximum == 350)
+        #expect(lenovoScale.sheet?.model == "ThinkVision P32p-20")
+        let lgScale = try #require(rig.controls.nitsScale(for: lg))
+        #expect(lgScale.source == .dataSheet, "the sheet's SDR figure wins over the EDID's HDR one")
+        #expect(lgScale.maximum == 300)
+
+        let got = try #require(await rig.run(.get, .nitsMaximum, on: .tag(lenovo.rawValue)).entries.first)
+        #expect(got.actual == .number(350))
+        #expect(got.detail == "from Lenovo's data sheet for the ThinkVision P32p-20")
+
+        // The lowest step is measured against the sheet's maximum: no need to enter one first.
+        let low = await rig.run(.set, .nitsMinimum, on: .tag(lenovo.rawValue), value: .choice("40"))
+        #expect(low.error == nil && low.entries.first?.outcome == .confirmed)
+        #expect(rig.controls.nitsScale(for: lenovo)?.minimum == 40)
+
+        _ = await rig.run(.set, .nitsMaximum, on: .tag(lenovo.rawValue), value: .choice("320"))
+        #expect(rig.controls.nitsScale(for: lenovo)?.source == .entered)
+        #expect(rig.controls.nitsScale(for: lenovo)?.maximum == 320)
+        _ = await rig.run(.set, .nitsMaximum, on: .tag(lenovo.rawValue), value: .choice("none"))
+        #expect(rig.controls.nitsScale(for: lenovo)?.source == .dataSheet, "clearing it goes back to the sheet")
+        #expect(rig.settings.recordSettings(lenovo).display.nitsMaximum == nil, "the sheet's figure is never stored as the user's")
+    }
+
+    @Test("Unlisted, the maximum comes from the value entered, else the monitor's EDID, else nowhere: then no nits")
     func sources() async throws {
         let rig = await makeRig()
         let lg = tag(rig, Fixture.lgID)

@@ -128,22 +128,29 @@ public final class ControlService {
         return composition(for: tag).hasHardware
     }
 
-    /// The display's mapping from brightness to nits: the maximum the user entered, or else
-    /// the one the monitor's EDID gives. Nil when neither is known: then no nits are shown.
+    /// The display's mapping from brightness to nits. The maximum is the one the user entered,
+    /// else the maker's typical brightness from the app's data sheets, else the one the
+    /// monitor's EDID gives. The data sheet comes before the EDID because an HDR monitor's EDID
+    /// gives its peak for HDR content, and the estimate is for SDR. Nil when none is known:
+    /// then no nits are shown, and the card asks for the maximum.
     public func nitsScale(for tag: DisplayTag) -> NitsScale? {
         guard offersNits(for: tag), let live = registry.live[tag] else { return nil }
         let effective = settings.effective(tag)
         let maximum: Double
         let source: NitsScale.Source
+        let identifiers = live.snapshot.identifiers
+        let sheet: DataSheetEntry? = DataSheets.entry(vendor: identifiers.vendor, productName: identifiers.productName ?? live.snapshot.name)
         if let entered = effective.nitsMaximum, entered > 0 {
             (maximum, source) = (entered, .entered)
+        } else if let sheet {
+            (maximum, source) = (sheet.nits, .dataSheet)
         } else if let reported = live.snapshot.reportedLuminance?.maximum, reported > 0 {
             (maximum, source) = (reported, .monitor)
         } else {
             return nil
         }
         return NitsScale(
-            maximum: maximum, minimum: effective.nitsMinimum, source: source,
+            maximum: maximum, minimum: effective.nitsMinimum, source: source, sheet: source == .dataSheet ? sheet : nil,
             composition: composition(for: tag), softwareZero: effective.effectiveSoftwareZeroLevel
         )
     }

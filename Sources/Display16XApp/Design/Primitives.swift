@@ -230,6 +230,8 @@ struct ValueBar: View {
     var secondary: ((Double) -> String?)?
     /// The tooltip while the value is confirmed.
     var note = ""
+    /// Asks for what the second value needs, in the bubble's place, while `secondary` is nil.
+    var prompt: BarPrompt?
     var showing: Showing?
     let change: (_ value: Double, _ final: Bool) -> Void
 
@@ -259,10 +261,13 @@ struct ValueBar: View {
                 .overlay(alignment: .topLeading) {
                     if let second = secondary?(shown) {
                         BarBubble(
-                            text: second, width: width, filled: filled,
+                            text: second, filled: filled, width: width,
                             tint: isEnabled ? Skin.color.text : Skin.color.textTertiary,
                             isFaint: certainty == .remembered
                         )
+                        .placedOverFill(width: width, filled: filled)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                         .offset(y: -BarBubble.room)
                     }
                 }
@@ -280,7 +285,23 @@ struct ValueBar: View {
                 .accessibilityValue(Text(verbatim: secondary?(shown).map { "\(spoken), \($0)" } ?? spoken))
                 .disabled(!isEnabled)
         }
-        .padding(.top, secondary == nil ? 0 : BarBubble.room)
+        .padding(.top, secondary == nil && prompt == nil ? 0 : BarBubble.room)
+        // Outside the slider's representation, so VoiceOver finds the button.
+        .overlay(alignment: .topLeading) {
+            if secondary == nil, let prompt {
+                GeometryReader { geometry in
+                    let width: CGFloat = geometry.size.width
+                    let filled: CGFloat = BarGeometry.fill(width: width, value: shown, minimum: Skin.size.symbolColumn)
+                    Button(action: prompt.action) {
+                        BarBubble(text: prompt.label, filled: filled, width: width, tint: Skin.color.textSecondary, isPrompt: true)
+                    }
+                    .buttonStyle(.plain)
+                    .help(prompt.help)
+                    .accessibilityLabel(prompt.accessibilityLabel)
+                    .placedOverFill(width: width, filled: filled)
+                }
+            }
+        }
     }
 
     /// The track, the fill, the number and the symbol: the part that takes the pointer.
@@ -353,15 +374,26 @@ struct ValueBar: View {
     }
 }
 
+/// What a bar's bubble asks for where it has no second value yet, and what clicking it does.
+struct BarPrompt {
+    let label: String
+    let help: String
+    let accessibilityLabel: String
+    let action: () -> Void
+}
+
 /// A second value in a bubble above a value bar, its point at the fill's end. It moves with
-/// the fill and stays inside the bar's width.
+/// the fill and stays inside the bar's width, placed by `placedOverFill`. As a prompt, its
+/// edge is dashed and it has no shadow: a place still to fill.
 struct BarBubble: View {
     let text: String
-    let width: CGFloat
+    /// Where the bar's fill ends, and the bar's width, to aim the point.
     let filled: CGFloat
+    let width: CGFloat
     let tint: Color
     /// Drawn fainter, as the number is, while the value is only remembered.
     var isFaint = false
+    var isPrompt = false
 
     /// The room the bar keeps above itself for the bubble and its point.
     static var room: CGFloat { Skin.size.bubble + Skin.size.bubblePoint + Skin.space.xxs }
@@ -383,13 +415,23 @@ struct BarBubble: View {
             .frame(height: Skin.size.bubble)
             .padding(.bottom, Skin.size.bubblePoint)
             .background(shape.fill(Skin.color.surface))
-            .overlay(shape.edge(Skin.color.hairline, width: Skin.size.hairline))
-            .shadow(color: Skin.color.shadow, radius: Skin.size.bubbleShadow, y: Skin.size.hairline)
-            .alignmentGuide(.leading) { (size: ViewDimensions) in -BarBubble.leading(bubble: size.width, width: width, filled: filled) }
+            .overlay {
+                if isPrompt {
+                    shape.strokeBorder(Skin.color.textTertiary, style: StrokeStyle(lineWidth: Skin.size.hairline, dash: [Skin.space.xs, Skin.space.xxs]))
+                } else {
+                    shape.edge(Skin.color.hairline, width: Skin.size.hairline)
+                }
+            }
+            .shadow(color: isPrompt ? Color.clear : Skin.color.shadow, radius: Skin.size.bubbleShadow, y: Skin.size.hairline)
+    }
+}
+
+extension View {
+    /// Placed over a bar's fill end, as wide as the bar: centered on it, inside the bar's ends.
+    func placedOverFill(width: CGFloat, filled: CGFloat) -> some View {
+        alignmentGuide(.leading) { (size: ViewDimensions) in -BarBubble.leading(bubble: size.width, width: width, filled: filled) }
             // A frame as wide as the bar places the bubble by that guide.
             .frame(width: width, alignment: .leading)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 
@@ -715,12 +757,25 @@ struct NumberField: View {
     let value: Double?
     let placeholder: String
     let unit: String
+    /// Takes the keyboard when it appears, on a page opened to fill it in.
+    var startsFocused = false
     let commit: (String) -> Void
     private let text = State(initialValue: "")
+    private let focus = FocusState<Bool>()
 
-    private static func shown(_ value: Double?) -> String {
+    static func shown(_ value: Double?) -> String {
         guard let value else { return "" }
         return value >= 10 || value == value.rounded() ? String(Int(value.rounded())) : String(format: "%.1f", value)
+    }
+
+    /// Whether what is typed differs from the value shown. Return, leaving the field and
+    /// closing the page all save it then, and nothing otherwise.
+    static func changed(_ text: String, from value: Double?) -> Bool {
+        text.trimmingCharacters(in: .whitespaces) != shown(value)
+    }
+
+    private func save() {
+        if NumberField.changed(text.wrappedValue, from: value) { commit(text.wrappedValue) }
     }
 
     var body: some View {
@@ -731,7 +786,8 @@ struct NumberField: View {
                 .monospacedDigit()
                 .multilineTextAlignment(.trailing)
                 .frame(width: Skin.size.valueColumn * 2)
-                .onSubmit { commit(text.wrappedValue) }
+                .focused(focus.projectedValue)
+                .onSubmit { save() }
                 .accessibilityLabel(title)
             Text(verbatim: unit).font(Skin.type.caption).foregroundStyle(Skin.color.textSecondary).accessibilityHidden(true)
         }
@@ -740,8 +796,16 @@ struct NumberField: View {
         .background(Skin.color.track, in: Capsule())
         // Never squeezed: the unit stays, and the row's title wraps instead.
         .fixedSize()
-        .onAppear { text.wrappedValue = NumberField.shown(value) }
+        .onAppear {
+            text.wrappedValue = NumberField.shown(value)
+            // After the page is in place, or the focus does not take.
+            if startsFocused { Task { @MainActor in focus.wrappedValue = true } }
+        }
         .onChange(of: value) { _, new in text.wrappedValue = NumberField.shown(new) }
+        .onChange(of: focus.wrappedValue) { _, isFocused in
+            if !isFocused { save() }
+        }
+        .onDisappear { save() }
     }
 }
 

@@ -80,6 +80,8 @@ public struct NitsScale: Sendable, Equatable {
     public enum Source: String, Sendable, Equatable {
         /// Entered by the user, from a data sheet or a measurement.
         case entered
+        /// The maker's typical brightness for the model, from the app's list of data sheets.
+        case dataSheet
         /// The monitor's EDID.
         case monitor
     }
@@ -89,6 +91,8 @@ public struct NitsScale: Sendable, Equatable {
     /// Nits of white at the lowest hardware step, when the user entered it.
     public var minimum: Double?
     public var source: Source
+    /// The maker's sheet the maximum comes from, when its source is `dataSheet`.
+    public var sheet: DataSheetEntry?
     public var composition: BrightnessComposition
     /// The gain software dimming applies at its lowest level.
     public var softwareZero: Double
@@ -96,10 +100,11 @@ public struct NitsScale: Sendable, Equatable {
     /// The usual gamma of a desktop panel.
     public static let gamma = 2.2
 
-    public init(maximum: Double, minimum: Double? = nil, source: Source, composition: BrightnessComposition, softwareZero: Double) {
+    public init(maximum: Double, minimum: Double? = nil, source: Source, sheet: DataSheetEntry? = nil, composition: BrightnessComposition, softwareZero: Double) {
         self.maximum = maximum
         self.minimum = minimum
         self.source = source
+        self.sheet = sheet
         self.composition = composition
         self.softwareZero = softwareZero
     }

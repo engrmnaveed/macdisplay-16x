@@ -1,8 +1,9 @@
 import Foundation
 
-// Brightness in nits: an estimate above the brightness bar, from the maximum the monitor's EDID
-// gives or the user enters, and the light at the lowest step when the user enters it. The
-// mapping is `NitsScale`, in Brightness.swift. Both values are settings of the display record.
+// Brightness in nits: an estimate above the brightness bar, from the maximum the user enters,
+// the maker's data sheet (DataSheets.swift) or the monitor's EDID, and the light at the lowest
+// step when the user enters it. The mapping is `NitsScale`, in Brightness.swift. Both values
+// are settings of the display record.
 
 extension FeatureID {
     public static let nitsMaximum = FeatureID(rawValue: "nitsMaximum")
@@ -12,7 +13,7 @@ extension FeatureID {
 extension FeatureRegistry {
     /// The two values the estimate in nits is built from.
     public static let nitsFeatures: [FeatureDescriptor] = [
-        FeatureDescriptor(.nitsMaximum, title: "Nits at 100%", summary: "The monitor's brightness at 100%, in nits, for the estimate above the brightness bar. none goes back to what the monitor reports.",
+        FeatureDescriptor(.nitsMaximum, title: "Nits at 100%", summary: "The monitor's brightness at 100%, in nits, for the estimate above the brightness bar. none goes back to the maker's data sheet or what the monitor reports.",
                           kind: .choice, operations: [.get, .set]),
         FeatureDescriptor(.nitsMinimum, title: "Nits at the lowest step", summary: "The light of white at the monitor's lowest brightness step, in nits. It makes the estimate closer near the bottom.",
                           kind: .choice, operations: [.get, .set]),
@@ -28,7 +29,7 @@ extension FeatureRegistry {
     /// How to write the two values, for `display16x help`.
     public static let nitsUsage: [FeatureID: FeatureUsage] = [
         .nitsMaximum: FeatureUsage(
-            values: "a number of nits from 1 to 10000, from the monitor's data sheet, or none to go back to what the monitor reports. Without either, no estimate is shown",
+            values: "a number of nits from 1 to 10000, from the monitor's data sheet, or none to go back to the figure Display 16X knows from the maker's data sheet or the monitor. Without any, no estimate is shown",
             example: "display16x set nitsMaximum 350 --tag 1"
         ),
         .nitsMinimum: FeatureUsage(
@@ -121,9 +122,19 @@ public final class NitsCommands: CommandExtension {
             return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .number(low), detail: "entered")
         }
         guard let scale = controls.nitsScale(for: tag) else {
-            let reason = controls.offersNits(for: tag) ? "the monitor does not report it. Enter it from the data sheet" : "no estimate for this display: its brightness is not set over DDC"
+            let reason = controls.offersNits(for: tag) ? "the monitor does not report it, and its model is not in Display 16X's data sheets. Enter it from the data sheet" : "no estimate for this display: its brightness is not set over DDC"
             return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .text("not known"), detail: reason)
         }
-        return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .number(scale.maximum), detail: scale.source == .entered ? "entered" : "from the monitor's EDID")
+        return DisplayResult(tag: tag, name: name, outcome: .confirmed, actual: .number(scale.maximum), detail: NitsCommands.basis(scale))
+    }
+
+    /// Where the maximum comes from, in a few words: "from Lenovo's data sheet for the
+    /// ThinkVision P32p-20".
+    public static func basis(_ scale: NitsScale) -> String {
+        switch scale.source {
+        case .entered: "entered"
+        case .dataSheet: scale.sheet.map { "from \($0.maker)'s data sheet for the \($0.model)" } ?? "from the maker's data sheet"
+        case .monitor: "from the monitor's EDID"
+        }
     }
 }

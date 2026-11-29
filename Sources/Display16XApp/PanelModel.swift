@@ -76,6 +76,9 @@ final class PanelModel: ObservableObject {
     }
 
     @Published private(set) var cards: [Card] = []
+    /// The display whose page was opened from its card to give its maximum in nits: the page
+    /// shows that field and gives it the keyboard.
+    @Published var nitsAsked: DisplayTag?
     @Published private(set) var remembered: [Remembered] = []
     @Published private(set) var advice: [PermissionAdvice] = []
     @Published private(set) var isSafeMode = false
@@ -410,6 +413,11 @@ final class PanelModel: ObservableObject {
     }
 
     /// Nits at 100% or at the lowest step, as typed on the display's page. Empty clears it.
+    /// From the card's Add nits: the page that opens next goes to the field.
+    func askNits(tag: DisplayTag) {
+        nitsAsked = tag
+    }
+
     func setNits(_ feature: FeatureID, _ text: String, tag: DisplayTag) {
         Task { [weak self, context] in
             let result = await context.send(Command(.set, feature, on: .tag(tag.rawValue), value: .choice(text), origin: .interface))
