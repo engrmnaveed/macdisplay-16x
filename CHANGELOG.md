@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- A monitor's brightness, contrast and volume no longer stop working after the Mac has slept. macOS can replace a display's control channel during sleep while the display stays connected, and Display 16X kept using the old one until it was restarted: every change failed with "the connection reported an error (write failed with 0x10000003)". The app now uses the display's current channel for every command, and takes the new one at once when it finds the old one gone. If no working channel can be found, the message says that Display 16X lost its control channel to that monitor and what to do, and the code goes to the log.
+
 ## 0.5.2
 
 A fix release for 0.5.1. Sliders keep their width and show their number inside, a monitor that keeps its value gets a calm note instead of an error, the last value of a drag is sent again when a monitor loses it, and a new README and user guide are written for people who use the app. Apart from these, the app works as 0.5.1 did, with the same settings.

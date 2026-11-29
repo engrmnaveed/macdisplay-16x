@@ -6,6 +6,42 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 29 November 2026 · macOS replaces a display's DDC service across sleep, and the display keeps its place
+
+Reported by the owner on the Homebrew 0.5.2: the Lenovo's brightness could not be changed, with "LEN P32p-20: the connection reported an error (write failed with 0x10000003)". Mac17,9, macOS 27.2.1 (26B131), Lenovo P32p-20 on the Mac's HDMI port, LG SDQHD on USB-C. The app had been running for 41 hours, through 166 sleeps. The planning thread gathered the evidence read-only. The state could not be produced on demand, so what follows about the fix is proven by unit tests and not on hardware.
+
+**What was seen**
+
+- Every write and every read from the running app to the Lenovo failed with 0x10000003. That is the Mach error for a message sent to a port that no longer exists. It is not a DDC failure: nothing reached the monitor.
+- At the same moment a fresh process (`display16x probe --capabilities`) read the Lenovo without trouble. The monitor and the port were fine. Only the service the running app had taken 41 hours earlier was dead.
+- The I/O registry showed the AV service entries of both external displays with high, neighbouring registry numbers: both had been made anew, recently and together, long after the app paired with the first ones.
+- The LG kept working in the same app.
+
+**How macOS behaves**
+
+- macOS can make the AV service of an external display anew while the display stays connected. The display keeps its system display ID and its UUID, and the window server reports no display added or removed. A service made from the old registry entry then fails every send, for good. Nothing announces it.
+- Not known: at which of the 166 sleeps this happened, and what sets it off. The 75 second display sleep in the feasibility notes did not do it: the running app's writes were accepted after that wake.
+- Why the LG kept working: after a long standby the LG leaves the system for a few seconds at wake and comes back with the same display ID (feasibility notes, "A display sleep of five and a half hours"), so the app saw it removed and added and built its controllers again, with the service of that day. The Lenovo on HDMI never leaves the system, so it kept the controller, and the service, from the app's start.
+
+**What the app does now**
+
+- No controller keeps a DDC channel of its own. The channels are taken again at every topology read, which already ran at start, after a reconfiguration and after wake, and every command uses the display's current one. What a probe learned about the monitor stays: nothing is probed again and nothing is read that was not read before.
+- A send that finds its connection gone takes the display's current channel once and is sent again once, on the display's own queue. One renewal per command. A monitor that fails or stays silent for an ordinary reason is not renewed and keeps its bounded retries.
+- A lost connection is its own kind of failure. When no working channel can be found, the user reads "Display 16X lost its control channel to this monitor (unplug the monitor and plug it in again, or quit and reopen Display 16X)", and the code goes to the log.
+- A lost connection is never evidence about the monitor. It cannot mark a control as one the monitor ignores: that needs a value the monitor reported after a write it received.
+- The log now says, as a notice, when macOS has replaced a display's channel and when a send renewed one, with the registry numbers. The next report of this kind can be read from the log, including at which wake it happens.
+- Idle stays idle: no timer, no polling and nothing new at wake. The lookup runs only when a send has just failed.
+
+**Rules for the product**
+
+- A handle to a display's service is good for one use, not for the life of the display. Whatever holds one across a sleep must be ready to take a new one.
+- "The connection is gone" and "the monitor did not answer" are different findings, and only the second says anything about the monitor.
+
+**Open**
+
+- The I/O Kit errors "no such device" (0xe00002c0) and "not attached" (0xe00002d9) are treated like the Mach error, because they say the same of a device. Only the Mach error has been seen on this Mac. If a monitor in standby turns out to answer with one of them for an ordinary reason, the user would read the lost-channel message where "did not answer" would be right. The retries stay as they were in either case.
+- The architecture has the controller provider hand each controller its transport. It still does. The transport now holds the display's place in the inventory's channel list in place of a service. The controller boundary and the coordinator are unchanged.
+
 ## 27 November 2026 · After 0.5.1: sliders that changed width, and a monitor that drops writes while busy
 
 Reported by the owner after 0.5.1: a slider shrank while dragged with the word "sent" in its place, and "LEN P32p-20: sent 63, but the display reports 50." appeared after a drag. Measured on a Mac17,9 with macOS 27.2.1 (26B131), with the Lenovo P32p-20 on HDMI and the LG SDQHD on USB-C, rotated. The results are in `docs/feasibility.md`, "Reading a value back after a write". Fixed on `claude/fix-sliders-readback`. **This changes how the core verifies a write** (`DisplayCore/ControlService`, one line in `Coordinator`).
