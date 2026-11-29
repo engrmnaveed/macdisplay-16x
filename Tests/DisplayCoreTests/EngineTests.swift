@@ -820,6 +820,33 @@ struct IgnoredWriteTests {
         #expect(rig.engine.availability(of: .volume, for: tag).isAvailable)
     }
 
+    @Test("A lost control channel is no evidence that a monitor ignores a control")
+    func lostChannelIsNoEvidence() async throws {
+        let (rig, ddc) = await makeRig()
+        // One real strike while the channel works: the monitor reports 50 and keeps it.
+        _ = await rig.run(.set, .volume, on: .tag(1), value: .absolute(0.49))
+        #expect(rig.settings.recordSettings(tag).controllers[.ddc]?.controls?[.volume]?.ineffectiveWrites == 1)
+
+        // The channel dies, as after a sleep: nothing reaches the monitor, in either direction.
+        let lost = "Display 16X lost its control channel to this monitor"
+        ddc.failure = .unavailable(lost)
+        ddc.failWrites = true
+        ddc.failReads = true
+        for value in [0.4, 0.3, 0.2] {
+            let entry = try #require(await rig.run(.set, .volume, on: .tag(1), value: .absolute(value)).entries.first)
+            #expect(entry.outcome == .failed)
+            #expect(entry.detail == lost)
+        }
+        #expect(rig.settings.recordSettings(tag).controllers[.ddc]?.controls?[.volume]?.ineffectiveWrites == 1, "three failed sends added nothing")
+        #expect(rig.engine.availability(of: .volume, for: tag).isAvailable)
+        #expect(rig.controls.trackedValue(.volume, for: tag) == 0.5, "the belief stays what the monitor last said")
+
+        let brightness = try #require(await rig.run(.set, .brightness, on: .tag(1), value: .absolute(0.2)).entries.first)
+        #expect(brightness.outcome == .failed)
+        #expect(rig.settings.recordSettings(tag).controllers[.ddc]?.controls?[.hardwareBrightness]?.ineffectiveWrites == nil)
+        #expect(rig.engine.availability(of: .brightness, for: tag).isAvailable)
+    }
+
     @Test("Unverified writes while dragging never count, and Check Again gives the control another chance")
     func draggingAndCheckAgain() async {
         let (rig, _) = await makeRig()

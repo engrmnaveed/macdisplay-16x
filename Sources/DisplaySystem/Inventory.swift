@@ -94,6 +94,9 @@ public final class SystemDisplayInventory: DisplayInventory {
     /// The DDC channel of each external display, refreshed with every topology read.
     public private(set) var services: [SystemDisplayID: AVService] = [:]
     public private(set) var ambiguousServices: Set<SystemDisplayID> = []
+    /// The same channels, for the controllers. A controller asks here each time it sends,
+    /// so it follows macOS when a display keeps its place and gets a new service.
+    public let channels = DisplayChannels()
     /// The link macOS describes for each external display, for the hardware report.
     public private(set) var links: [SystemDisplayID: PortLink] = [:]
 
@@ -103,7 +106,7 @@ public final class SystemDisplayInventory: DisplayInventory {
 
     public init() {}
 
-    public static func onlineDisplayIDs() -> [CGDirectDisplayID] {
+    nonisolated public static func onlineDisplayIDs() -> [CGDirectDisplayID] {
         var count: UInt32 = 0
         guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
@@ -122,21 +125,36 @@ public final class SystemDisplayInventory: DisplayInventory {
         }
     }
 
-    public func connectedDisplays() -> [DisplaySnapshot] {
-        let ids = SystemDisplayInventory.onlineDisplayIDs()
+    /// The AV services macOS offers now, each paired with its display. It reads the registry
+    /// and the window server and touches nothing of the app's, so it runs on any thread.
+    nonisolated static func pairServices(with ids: [CGDirectDisplayID]) -> (available: [AVService], parsed: [EDIDInfo?], matched: AVServiceMatcher.Outcome) {
         let available = AVServiceDirectory.externalServices()
         let parsed = available.map { EDIDInfo(bytes: $0.edid) }
-        let external = ids.filter { CGDisplayIsBuiltin($0) == 0 }
         let matched = AVServiceMatcher.match(
-            displays: external.map {
+            displays: ids.filter { CGDisplayIsBuiltin($0) == 0 }.map {
                 AVServiceMatcher.DisplayFacts(
                     id: SystemDisplayID($0), vendor: CGDisplayVendorNumber($0), model: CGDisplayModelNumber($0), serial: CGDisplaySerialNumber($0)
                 )
             },
             services: parsed
         )
+        return (available, parsed, matched)
+    }
+
+    /// The DDC channel of every external display as macOS offers it at this moment. A
+    /// display's own queue asks this when the channel it was using turns out to be gone.
+    nonisolated public static func currentServices() -> [SystemDisplayID: AVService] {
+        let paired = pairServices(with: onlineDisplayIDs())
+        return paired.matched.pairs.mapValues { paired.available[$0] }
+    }
+
+    public func connectedDisplays() -> [DisplaySnapshot] {
+        let ids = SystemDisplayInventory.onlineDisplayIDs()
+        let (available, parsed, matched) = SystemDisplayInventory.pairServices(with: ids)
+        let external = ids.filter { CGDisplayIsBuiltin($0) == 0 }
         services = matched.pairs.mapValues { available[$0] }
         ambiguousServices = matched.ambiguous
+        channels.replaceAll(with: services)
 
         // How each one is attached. Read here and nowhere else: once per topology read.
         let described = PortLinkDirectory.displayLinks()

@@ -25,6 +25,9 @@ final class FakeMonitor: I2CTransport, @unchecked Sendable {
     /// `lg` puts the host address where the length belongs. `corrupt` sends a wrong checksum.
     enum ReplyStyle { case standard, lg, corrupt }
 
+    /// I/O Kit's general I/O error: a send that failed while the connection itself is fine.
+    static let ordinaryFailure = Int32(bitPattern: 0xE000_02CA)
+
     struct SentWrite: Equatable {
         var time: UInt64
         var code: UInt8
@@ -94,7 +97,7 @@ final class FakeMonitor: I2CTransport, @unchecked Sendable {
                 }
                 return false
             }
-            if shouldFail { throw I2CError(code: -536_870_208, operation: "write") }
+            if shouldFail { throw I2CError(code: FakeMonitor.ordinaryFailure, operation: "write") }
             if let hold {
                 self.hold = nil
                 lock.withLock { _entered = true }

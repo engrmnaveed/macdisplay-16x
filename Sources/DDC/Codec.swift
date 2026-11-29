@@ -28,6 +28,9 @@ public enum VCPCode {
 
 public enum DDCError: Error, Sendable, Equatable {
     case transport(String)
+    /// The connection to the monitor no longer exists, and there was no working one to
+    /// take its place. Not a statement about the monitor: nothing reached it.
+    case connectionLost(String)
     /// Nothing but zeros or ones came back.
     case noReply
     /// The monitor answered that it does not support the code.
@@ -44,6 +47,7 @@ public enum DDCError: Error, Sendable, Equatable {
     public var summary: String {
         switch self {
         case .transport(let detail): "transport error (\(detail))"
+        case .connectionLost(let detail): "the connection to the monitor is gone (\(detail))"
         case .noReply: "no reply"
         case .unsupportedCode: "the monitor does not support this code"
         case .invalidReply(let detail): "unreadable reply (\(detail))"
