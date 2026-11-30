@@ -413,6 +413,9 @@ public final class ControlService {
         var reported: Double?
         var reads = 0
         var resends = 0
+        // A re-send that never reached the monitor: what it reports then says nothing about
+        // whether it ignores the control.
+        var resendFailed = false
         attempt: while reads < ControlService.verificationReads {
             guard settings.recordSettings(tag).values[control] == target else { return replaced }
             reads += 1
@@ -433,7 +436,9 @@ public final class ControlService {
             switch await owner.controller.write(control, raw: raw, access: access) {
             case .written: continue attempt
             case .superseded: return replaced
-            case .failed: break attempt
+            case .failed:
+                resendFailed = true
+                break attempt
             }
         }
         guard let reported else {
@@ -445,7 +450,7 @@ public final class ControlService {
         // the control works. With nothing reported before, there is no evidence either way.
         // Only changes made by hand count: a restore right after wake can be ignored by a
         // monitor that is simply not ready yet.
-        if let reportedBefore, !origin.isAutomatic, !sequencer.isInWakeTransition {
+        if let reportedBefore, !resendFailed, !origin.isAutomatic, !sequencer.isInWakeTransition {
             noteWrite(control, kind: owner.kind, tag: tag, effective: !(owner.capability.isStepped ? reported == reportedBefore : abs(reported - reportedBefore) <= abs(mapping.rawMaximum - mapping.rawMinimum) * 0.01))
         }
         let actual = isSwitch ? (mapping.switchState(forRaw: reported).map { $0 ? 1.0 : 0.0 } ?? target) : mapping.normalized(for: reported)

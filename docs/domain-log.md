@@ -6,6 +6,11 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 30 November 2026 · Two small fixes after review, both in the core
+
+- **A luminance code of 0 in an EDID's HDR static metadata means "not indicated"** (CTA-861), not 50 nits. The parser in `Identity.swift` now passes over a zero maximum and takes a zero minimum as no minimum, so such a monitor outside the data sheets asks for its nits instead of showing "≈ 50 nits" as Reported.
+- **A re-send that fails no longer counts toward "ignores changes"** (`ControlService.write`, found by the Fable session): the write never reached the monitor, so the unchanged reading is no evidence. The result and the tracking are as before.
+
 ## 30 November 2026 · Brightness in nits: a monitor's 0% is not darkness
 
 The owner saw the LG SDQHD at 1%, software dimming off, read "≈ 3.4 nits" while the screen was plainly lit. The estimate drew a straight line from 0 nits at the monitor's lowest step, by the rule of the 29 November entry below. That rule was wrong: the percentage covers the monitor's own range, from its dimmest backlight to its brightest, and its dimmest is well lit. Fixed on `claude/nits-readout`.
