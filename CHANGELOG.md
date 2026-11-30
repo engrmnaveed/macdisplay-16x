@@ -2,13 +2,33 @@
 
 ## Unreleased
 
+## 0.5.3
+
+Brightness in nits: the brightness bar now shows about how bright white is on the monitor, from the maker's figures, from what the monitor reports, or from a value you enter. This release also fixes monitors whose brightness, contrast and volume stopped working after the Mac slept, until Display 16X was restarted. Two small fixes come with it. Settings from 0.5.2 carry over, and the two new ones, `nitsMaximum` and `nitsMinimum`, start empty.
+
 ### New
 
-- The brightness bar shows an estimate in nits in a small bubble above it, such as "≈ 200 nits", which follows the end of the fill as you drag. The maximum it is based on is a value you enter, else the maker's figure for about 50 well-known models whose data sheets come with the app (Lenovo ThinkVision, Dell, BenQ, ASUS ProArt, HP, LG DualUp), else what the monitor says in its EDID. At the monitor's own 0% the estimate starts from the light at its lowest step, never from 0: a value you enter, else a review's measurement of the model, else a tenth of the maximum. A monitor with none of these shows Add nits, which opens its page at the field for it; the field saves on Return or when you click elsewhere. The figure is an estimate, says so, and says what it is based on. `display16x set nitsMaximum 350 --tag 1` sets it from the command line, and `display16x get brightness` adds the estimate.
+- The brightness bar shows an estimate in nits in a small bubble above it, such as "≈ 200 nits", which follows the end of the fill as you drag. The maximum it is based on is a value you enter, else the maker's figure for about 50 well-known models whose data sheets come with the app (Lenovo ThinkVision, Dell, BenQ, ASUS ProArt, HP, LG DualUp), else what the monitor says in its EDID. At the monitor's own 0% the estimate starts from the light at its lowest step, never from 0: a value you enter, else a review's measurement of the model, else a tenth of the maximum. A monitor with none of these shows Add nits, which opens its page at the field for it; the field saves on Return or when you click elsewhere. The figure is an estimate, says so, and says what it is based on. `display16x set nitsMaximum 350 --tag 1` sets it from the command line, and `display16x get brightness` adds the estimate. `display16x set nitsMinimum 40 --tag 1` sets the light at the lowest step the same way, and `none` clears either.
 
 ### Fixes
 
 - A monitor's brightness, contrast and volume no longer stop working after the Mac has slept. macOS can replace a display's control channel during sleep while the display stays connected, and Display 16X kept using the old one until it was restarted: every change failed with "the connection reported an error (write failed with 0x10000003)". The app now uses the display's current channel for every command, and takes the new one at once when it finds the old one gone. If no working channel can be found, the message says that Display 16X lost its control channel to that monitor and what to do, starting with trying again, and the code goes to the log.
+- A value that could not be sent again no longer counts toward deciding that a monitor ignores a control. When a monitor reported another value after a change, and sending the value again then failed, 0.5.2 counted it as one of the two strikes that make Display 16X stop offering the control, although the value never reached the monitor.
+- For the estimate in nits, a monitor whose EDID gives zero for its brightness figures counts as giving none, as the standard intends, so it asks for its nits instead of showing about 50.
+
+### What was checked on hardware
+
+- On an Apple M5 Pro Mac with macOS 27.2.1, a Lenovo P32p-20 on HDMI and an LG SDQHD on USB-C.
+- **Nits.** Test programs read first what the Mac knows. The LG's EDID gives a maximum of about 295 nits. The Lenovo says nothing about its brightness anywhere macOS can read, which is why the makers' data sheets came in. Then a test build, run with a settings folder of its own while the developer tried it: the LG showed 300 nits at 100% from LG's data sheet, 56 at its lowest step from a review's measurement, and about 58 at 1%, and the developer confirmed it looks right. The Lenovo showed 350 from Lenovo's data sheet, with an assumed 35 at its lowest step. Both monitors' brightness was put back afterwards.
+- **The lost control channel** was seen with 0.5.2 on the developer's desk: after 41 hours and 166 sleeps, every change to the Lenovo failed with 0x10000003 while the LG kept working, and a fresh `display16x probe` read the Lenovo without trouble. That state cannot be made on demand, so the fix has not met it: it is proven by unit tests. A build with the fix read both monitors through the new pairing of displays and channels, and changed both monitors' brightness and set it back.
+- The two small fixes are unit-tested only.
+- Not yet done: a build with all of these changes as the copy in daily use.
+
+### For developers
+
+- Each display has two new settings, `nitsMaximum` and `nitsMinimum`. The makers' figures are a table in `Sources/DisplayCore/DataSheets.swift`, matched by the EDID's maker code and model name. A model is added by hand, from the maker's own page, with its typical SDR brightness and never its HDR peak.
+- Each DDC command now asks the display's channel list for its current channel (`DisplayChannels`, in `Sources/DisplaySystem/Controllers.swift`), and renews it once per command when the old one is gone (`I2CTransport.renewConnection(after:)`). The domain log's entry of 29 November says how macOS replaces a display's DDC service across sleep.
+- `spikes/nits-probe.swift` and `spikes/edid-blocks-probe.swift` show what a Mac knows about a display's brightness. Both are read-only.
 
 ## 0.5.2
 
