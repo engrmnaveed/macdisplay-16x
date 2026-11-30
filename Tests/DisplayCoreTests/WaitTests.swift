@@ -3,9 +3,11 @@ import Testing
 @testable import DisplayCore
 
 /// The waits the other tests rely on. On 30 November 2026 a run on the CI runner held its
-/// step for ten minutes: a wait gave up after three seconds of a busy run, the test moved the
-/// hand-held clock before the work had started waiting on it, and seventeen tests then waited
-/// for a clock that nothing moved any more.
+/// step for ten minutes with seventeen tests unfinished. One of them is explained and forced
+/// here: the mode service's crash test, whose wait gave up after three seconds, so the test
+/// moved the hand-held clock before the work had started waiting on it, and the work then
+/// waited for a clock that nothing moved any more. Why the other sixteen never ended is not
+/// known.
 @Suite("Waits in the test support")
 @MainActor
 struct WaitTests {
