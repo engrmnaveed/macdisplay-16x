@@ -2,7 +2,7 @@
 
 Compiled from the public guide of BetterDisplay 5 and other display utilities on 22 November 2026, as a checklist of capabilities. All code and interface design in Display 16X are our own.
 
-This file is a completeness checklist, so that no capability is forgotten when we plan a release. It also maps each capability to the part of the [core architecture](core-architecture.md) that keeps it possible, so the core can be checked before a feature is built. The milestone column follows the [roadmap](roadmap.md) and the feature groups in the [PRD](../PRD.md): `v0.1` to `v0.4` are scheduled milestones, `Later` is in scope but not scheduled, and `Not planned` is out of scope.
+This file is a completeness checklist, so that no capability is forgotten when we plan a release. It also maps each capability to the part of the [core architecture](core-architecture.md) that keeps it possible, so the core can be checked before a feature is built. The milestone column follows the [roadmap](roadmap.md) and the feature groups in the [PRD](../PRD.md): `v0.1` to `v0.4` are scheduled milestones, a release number such as `0.5.3` marks a capability that shipped between milestones, `Later` is in scope but not scheduled, and `Not planned` is out of scope.
 
 A core hook of `gap` marks a capability the architecture does not cover. The first pass found 61. The architecture was revised to cover them, so none remain. Keep it that way when adding rows.
 
@@ -164,8 +164,11 @@ A core hook of `gap` marks a capability the architecture does not cover. The fir
 | Auto-brightness setting | Turns system auto-brightness on or off for Apple displays | v0.1 | controllers and capabilities |
 | Outside change tracking | Follows brightness changed by system controls | v0.1 | change origin |
 | Smooth transitions | Ramps changes, or sends fewer writes when off | Later | command engine |
-| Nits readout | Shows estimated luminance next to the slider | Later | brightness scale: nits mapping (reserved) |
-| Nits ranges | Manual minimum, maximum and HDR anchors per display | Later | brightness scale: nits mapping (reserved) |
+| Nits readout | Shows estimated luminance above the brightness bar, for external monitors set over DDC | 0.5.3 | brightness scale: nits mapping |
+| Nits ranges | Manual maximum and lowest step per display | 0.5.3 | brightness scale: nits mapping |
+| Maker data sheets | Typical brightness of known models, built into the app, as the default maximum | 0.5.3 | brightness scale: nits mapping |
+| Nits HDR anchors | HDR anchors for the nits mapping per display | Later | brightness scale: nits mapping (reserved) |
+| Built-in panel nits | Reads the built-in panel's own luminance instead of estimating it | Later | brightness scale: nits mapping (reserved) |
 | Dim on lock | Dims displays while locked or in the screen saver | Later | event bus (lock, screen saver); automation gate |
 | Screen off on lock | Turns non-main screens off while locked | Later | event bus |
 | Overlays out of screenshots | Hides dimming overlays during native screenshots | Later | color pipeline backends: overlay (reserved) |
