@@ -5,6 +5,7 @@
 ### For developers
 
 - A fake monitor call that comes back late no longer hangs the core's unit tests. Their waits gave such a call a fixed time (three seconds in `eventually`, five milliseconds in `settle`). When it came back later, the test had already moved its hand-held clock, and the work then waited for a clock that nothing moved again. That is how the mode service's crash test held the CI run of 30 November for ten minutes; `WaitTests` forces it. The waits in `Tests/DisplayCoreTests/Support.swift` now count each test's calls in flight instead of time, and a wait still open once nothing is in flight fails the test and moves the clock until the work ends. A healthy run of the core's tests is faster than before. The app is unchanged.
+- A unit test run that stalls now explains itself. `scripts/unit-tests.sh` runs `swift test`, and if the run has not ended after five minutes (`STALL_SECONDS`), it lists the tests still open, prints the thread stacks of every test process and fails the step. CI and the release checks use it. A new workflow, "Unit tests, repeated", run by hand only, builds once and runs the tests up to 25 times on the runner, stopping at the first stall.
 
 ## 0.5.3
 
