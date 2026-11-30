@@ -214,7 +214,9 @@ public struct EDIDLuminance: Sendable, Equatable, Codable {
     }
 
     /// Reads the HDR static metadata data block (extended tag 6) of the first CTA extension
-    /// that has one. Nil when no block gives a maximum.
+    /// that gives a maximum. A code of 0 means the monitor gives no figure (CTA-861: "not
+    /// indicated"), so a zero maximum is passed over and a zero minimum is no minimum. Nil
+    /// when no block gives a maximum.
     public init?(edid bytes: [UInt8]) {
         var block = 128
         while block + 128 <= bytes.count {
@@ -228,11 +230,14 @@ public struct EDIDLuminance: Sendable, Equatable, Codable {
                 if tag == 7, length >= 4, offset + length < bytes.count, bytes[offset + 1] == 0x06 {
                     // After the extended tag: EOTFs, metadata types, then the maximum, the
                     // maximum frame average and the minimum luminance as code values.
-                    let maxCode = Double(bytes[offset + 4])
-                    let maximum: Double = 50 * pow(2, maxCode / 32)
-                    let minimum: Double? = length >= 6 ? maximum * pow(Double(bytes[offset + 6]) / 255, 2) / 100 : nil
-                    self.init(maximum: maximum, minimum: minimum)
-                    return
+                    let maxCode = bytes[offset + 4]
+                    let minCode: UInt8 = length >= 6 ? bytes[offset + 6] : 0
+                    if maxCode > 0 {
+                        let maximum: Double = 50 * pow(2, Double(maxCode) / 32)
+                        let minimum: Double? = minCode > 0 ? maximum * pow(Double(minCode) / 255, 2) / 100 : nil
+                        self.init(maximum: maximum, minimum: minimum)
+                        return
+                    }
                 }
                 offset += 1 + length
             }

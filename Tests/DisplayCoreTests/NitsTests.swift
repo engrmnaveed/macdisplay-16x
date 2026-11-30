@@ -35,6 +35,27 @@ struct NitsTests {
         #expect(EDIDLuminance(edid: Array(NitsTests.edid(maxCode: 82).prefix(128))) == nil, "no extension, no luminance")
     }
 
+    @Test("A luminance code of 0 is \"not indicated\": no maximum, no minimum, and a monitor outside the list asks for its nits")
+    func zeroCodesAreNotIndicated() async throws {
+        let zeros = NitsTests.edid(maxCode: 0, frameAverageCode: 0, minCode: 0)
+        #expect(EDIDLuminance(edid: zeros) == nil, "not 50 × 2^0 = 50 nits")
+        #expect(EDIDInfo(bytes: zeros)?.luminance == nil)
+        let noMinimum = try #require(EDIDLuminance(edid: NitsTests.edid(maxCode: 82, minCode: 0)))
+        #expect(abs(noMinimum.maximum - 295.37) < 0.01)
+        #expect(noMinimum.minimum == nil, "not a black level of 0")
+
+        // The same block on a monitor the data sheets do not list: no estimate, and the card
+        // offers Add nits (it shows the prompt when nits are offered but not known).
+        let rig = Rig(features: .withNits)
+        var monitor = NitsTests.unlisted(Fixture.lg(), as: "LG HDR 4K")
+        monitor.reportedLuminance = EDIDInfo(bytes: zeros)?.luminance
+        rig.plug(monitor)
+        await rig.start()
+        let tag = try #require(rig.registry.liveDisplay(for: Fixture.lgID)?.tag)
+        #expect(rig.controls.nitsScale(for: tag) == nil)
+        #expect(rig.controls.offersNits(for: tag))
+    }
+
     static let hardwareOnly = BrightnessComposition(switchover: 0.2, hardwareFloor: 0, hasHardware: true, hasSoftware: false)
     static let withDimming = BrightnessComposition(switchover: 0.2, hardwareFloor: 0, hasHardware: true, hasSoftware: true)
 
