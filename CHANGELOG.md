@@ -6,6 +6,10 @@
 
 - The brightness bar shows an estimate in nits in a small bubble above it, such as "≈ 200 nits", which follows the end of the fill as you drag. The maximum it is based on is a value you enter, else the maker's figure for about 50 well-known models whose data sheets come with the app (Lenovo ThinkVision, Dell, BenQ, ASUS ProArt, HP, LG DualUp), else what the monitor says in its EDID. At the monitor's own 0% the estimate starts from the light at its lowest step, never from 0: a value you enter, else a review's measurement of the model, else a tenth of the maximum. A monitor with none of these shows Add nits, which opens its page at the field for it; the field saves on Return or when you click elsewhere. The figure is an estimate, says so, and says what it is based on. `display16x set nitsMaximum 350 --tag 1` sets it from the command line, and `display16x get brightness` adds the estimate.
 
+### Fixes
+
+- A monitor's brightness, contrast and volume no longer stop working after the Mac has slept. macOS can replace a display's control channel during sleep while the display stays connected, and Display 16X kept using the old one until it was restarted: every change failed with "the connection reported an error (write failed with 0x10000003)". The app now uses the display's current channel for every command, and takes the new one at once when it finds the old one gone. If no working channel can be found, the message says that Display 16X lost its control channel to that monitor and what to do, starting with trying again, and the code goes to the log.
+
 ## 0.5.2
 
 A fix release for 0.5.1. Sliders keep their width and show their number inside, a monitor that keeps its value gets a calm note instead of an error, the last value of a drag is sent again when a monitor loses it, and a new README and user guide are written for people who use the app. Apart from these, the app works as 0.5.1 did, with the same settings.
