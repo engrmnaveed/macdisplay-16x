@@ -6,6 +6,44 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 30 November 2026 · Two small fixes after review, both in the core
+
+- **A luminance code of 0 in an EDID's HDR static metadata means "not indicated"** (CTA-861), not 50 nits. The parser in `Identity.swift` now passes over a zero maximum and takes a zero minimum as no minimum, so such a monitor outside the data sheets asks for its nits instead of showing "≈ 50 nits" as Reported.
+- **A re-send that fails no longer counts toward "ignores changes"** (`ControlService.write`, found by the Fable session): the write never reached the monitor, so the unchanged reading is no evidence. The result and the tracking are as before.
+
+## 30 November 2026 · Brightness in nits: a monitor's 0% is not darkness
+
+The owner saw the LG SDQHD at 1%, software dimming off, read "≈ 3.4 nits" while the screen was plainly lit. The estimate drew a straight line from 0 nits at the monitor's lowest step, by the rule of the 29 November entry below. That rule was wrong: the percentage covers the monitor's own range, from its dimmest backlight to its brightest, and its dimmest is well lit. Fixed on `claude/nits-readout`.
+
+- **Measured, no maker publishes it.** Reviews measured the light at the lowest backlight step: Dell U2720Q 29 nits, U2723QE 33, U3223QE 36, ASUS ProArt PA278CV 38, PA278QV 55 (RTINGS), LG DualUp 28MQ780 56 (Tom's Hardware). That is 8% to 19% of each model's typical maximum, a tenth in the middle. RTINGS says most monitors should be well below 65 nits at their lowest setting.
+- **Rule, replacing the old one:** the light at the lowest step is the user's value, else a review's measurement of the model, else a tenth of the maximum, marked "Assumed" on the page. It is never 0, and the estimate is shown at the lowest step too. The LG at 1% now reads about 58 nits.
+- **Not known:** how far a unit's lowest step strays from its model's measurement, and whether every monitor's brightness setting is close to a straight line in light between its two ends. Nothing on the test desk has been measured with a light meter.
+- **For the planning thread:** a tenth of the maximum is an assumption, a typical figure rather than the monitor's own. The page says so. If the product should rather say nothing at the low end without a measurement, that is a decision to make.
+
+## 29 November 2026 · Brightness in nits: makers' data sheets, and a card that asks
+
+The owner saw nits on the LG and none on the Lenovo, and asked for the cause and a proper fix. The cause, measured (see `docs/feasibility.md`, "Why the Lenovo shows no nits"): the Lenovo P32p-20 on HDMI gives its brightness nowhere the Mac can read, so by the rule of the first entry it had no estimate, and its card did not say so. The owner chose a list of makers' figures built into the app, no network at run time, with the card asking where the list has nothing. Built on `claude/nits-readout`.
+
+- **New source, and the order changed.** The maximum is: the user's value, then the maker's data sheet, then the EDID, then nothing. **Rule:** the data sheet comes before the EDID, because an HDR monitor's EDID gives its peak for HDR content and the estimate is for SDR. The LG now shows 300 nits from LG's sheet instead of 295 from its EDID. This changes the first entry's order ("user entered, then EDID"), by the owner's direction.
+- **The list:** about 50 models, each figure the maker's typical brightness, read from the maker's spec page, data sheet or manual: 22 Lenovo ThinkVision, 16 Dell, 5 BenQ, 4 ASUS ProArt, 2 HP, the LG DualUp. Two came from a reseller's or a review's copy of the maker's figure, and say so in the list. A model goes in only with a figure found; none was guessed. Matched by the EDID's maker code and the model in its name, without case or punctuation.
+- **What a list cannot cover:** LG gives most models the same EDID name ("LG HDR 4K", "LG ULTRAGEAR"), so only the DualUp, whose name is its own, is in it. Samsung's EDID names were not checked and none is in it. Matching those would need their EDID product codes, from monitors on a desk. **Decision needed:** whether to grow the list from users' reports (`display16x displays` shows the name to add).
+- **LG's "Brightness (Min.)"** on its spec pages is the least a unit's maximum may be, not the light at the lowest step. It is not used.
+- **A monitor with no figure shows "Add nits"** in the bubble's place, which opens its page at the field and gives it the keyboard. The field now saves when it loses the keyboard or the page closes, not only on Return. The card keeps the bubble's room either way, so it does not change height when a figure is given.
+- **Architecture:** `DataSheets.swift` in the core holds the list and the matching. `NitsScale.Source` gains `dataSheet`, and the scale carries the sheet it came from.
+
+## 29 November 2026 · Brightness in nits: what a monitor says about itself, and what an estimate may claim
+
+The owner asked for nits next to the brightness percentage and first chose both numbers inside the bar. After trying it on the desk, they chose a bubble above the end of the fill instead: the bar keeps the percentage alone, and a card whose monitor has a maximum is 27 points taller for the bubble's room. Built on `claude/nits-readout`. Probe results are in `docs/feasibility.md` ("What the Mac knows about a display's nits"), on a Mac17,9 with macOS 27.2.1, with the Lenovo P32p-20 on HDMI and the LG SDQHD on USB-C.
+
+- **For an external monitor, the Mac knows only what its EDID says.** The LG's HDR static metadata gives a maximum of 295 nits; its data sheet says 300. The Lenovo's EDID 1.3 says nothing, and no other source has a figure. The registry's `Luminance` and `BLNitsCap` repeat the EDID and are undocumented, so the app reads the EDID itself.
+- **The EDID's minimum is the black level**, the darkest the panel shows, not how bright white is at the lowest backlight step. **Rule:** an estimate never takes it as its low end. Without the user's figure for the lowest step, the estimate starts from 0, the page says it reads low near the bottom, and nothing is shown at the lowest step rather than "0 nits". (Replaced on 30 November: a monitor's lowest step is lit. See that entry.)
+- **Software dimming scales light by its gain to the power of the gamma**, 2.2, because it multiplies the picture's values, not its light.
+- **The estimate says what it is based on**: an approximately-equal sign, the bar's tooltip, and a line on the display's page naming the source of the maximum (Reported or Entered). A value the user enters wins over the monitor's, and clearing it brings the monitor's back. No monitor here has been measured with a light meter.
+- **Architecture:** the reserved "mapping from the scale to nits per display" is now `NitsScale` in `Brightness.swift`. The two values are settings of the display record (`nitsMaximum`, `nitsMinimum`), set through the engine as `FeatureRegistry.withNits`, layered on `withSkin`. The display's snapshot carries the EDID's luminance. Scope: external monitors whose brightness goes over DDC, in SDR.
+- **For the planning thread, a later feature:** the built-in panel's registry entries carry live nits: `CurrentNits`, an uncalibrated `BrightnessMilliNits` and a `BLNitsCap` of about 400. That could give real readings on the built-in panel, not an estimate. Nothing is built or reserved for it. Seen with the lid closed only.
+- **On the desk, the owner asked why the Lenovo showed no nits.** A monitor that reports no maximum shows the percentage alone, and only the bar's tooltip and the display's page say a maximum can be entered. Someone who does not point at the bar may not find out. Resolved the same day: see the entry above, on makers' data sheets and a card that asks.
+- **The guide's pictures are fixed crops of the renders.** A new section on a display's page moved two of them, the HDR and more-sizes sections, by 520 pixels, and `scripts/docs-pictures.sh` had to follow. A picture keyed to a section rather than an offset would not need that.
+
 ## 27 November 2026 · After 0.5.1: sliders that changed width, and a monitor that drops writes while busy
 
 Reported by the owner after 0.5.1: a slider shrank while dragged with the word "sent" in its place, and "LEN P32p-20: sent 63, but the display reports 50." appeared after a drag. Measured on a Mac17,9 with macOS 27.2.1 (26B131), with the Lenovo P32p-20 on HDMI and the LG SDQHD on USB-C, rotated. The results are in `docs/feasibility.md`, "Reading a value back after a write". Fixed on `claude/fix-sliders-readback`. **This changes how the core verifies a write** (`DisplayCore/ControlService`, one line in `Coordinator`).

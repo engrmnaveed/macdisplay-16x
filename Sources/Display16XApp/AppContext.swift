@@ -123,6 +123,8 @@ final class AppContext {
     let upscalingCommands: UpscalingCommands
     // The look: the skin in use, chosen in settings or from the command line.
     let skinCommands: SkinCommands
+    // Brightness in nits: the values the estimate is built from.
+    let nitsCommands: NitsCommands
 
     private let listeners: [any SystemListener]
     private var server: UnixSocketServer?
@@ -149,7 +151,7 @@ final class AppContext {
             registry: registry, system: adapters.modeSystem, rotationSystem: adapters.rotationSystem,
             settings: settings, recovery: recovery, bus: bus, scheduler: scheduler, gate: gate
         )
-        engine = CommandEngine(registry: registry, features: .withSkin, controls: controls, modes: modes, settings: settings, gate: gate, scheduler: scheduler)
+        engine = CommandEngine(registry: registry, features: .withNits, controls: controls, modes: modes, settings: settings, gate: gate, scheduler: scheduler)
         engine.selectorContext = adapters.selectorContext
         reconciler = Reconciler(engine: engine, registry: registry, controls: controls, settings: settings, gate: gate, scheduler: scheduler)
         // The app's own virtual screens are reported as virtual, so they are never counted
@@ -205,7 +207,8 @@ final class AppContext {
         }
         upscalingCommands = UpscalingCommands(registry: registry, settings: settings, controls: controls, upscaling: upscaling)
         skinCommands = SkinCommands(settings: settings)
-        engine.extensions = [skinCommands, layoutCommands, advancedCommands, upscalingCommands, colorCommands]
+        nitsCommands = NitsCommands(registry: registry, settings: settings, controls: controls)
+        engine.extensions = [skinCommands, nitsCommands, layoutCommands, advancedCommands, upscalingCommands, colorCommands]
         automation = ConnectionAutomation(registry: registry, settings: settings, connection: connection, gate: gate, bus: bus)
         listeners = adapters.listeners(sequencer)
         permissions = PermissionBroker(probe: adapters.permissionProbe, bus: bus, settings: settings)

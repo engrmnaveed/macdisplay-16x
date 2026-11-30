@@ -11,7 +11,10 @@ struct DisplayCard: View {
     var body: some View {
         SkinBlock(isMarked: card.pending != nil) {
             CardHeader(card: card, open: open)
-            BrightnessRow(card: card, model: model)
+            BrightnessRow(card: card, model: model) {
+                model.askNits(tag: card.tag)
+                open()
+            }
             if card.strip.count > 1 {
                 SizeStrip(card: card) { model.choose($0, tag: card.tag) }
             }
@@ -69,12 +72,22 @@ struct CardHeader: View {
 struct BrightnessRow: View {
     let card: PanelModel.Card
     @ObservedObject var model: PanelModel
+    /// Opens the page at the field for the maximum in nits, for a monitor with none known.
+    let askNits: () -> Void
+
+    private var prompt: BarPrompt? {
+        guard card.offersNits, card.nits == nil else { return nil }
+        return BarPrompt(label: PanelText.nitsAsk, help: PanelText.nitsTip(card), accessibilityLabel: PanelText.nitsAskLabel(card), action: askNits)
+    }
 
     var body: some View {
         if card.brightness.isAvailable {
             ValueBar(
                 title: "Brightness of \(card.name)", symbol: Skin.symbol.brightness, value: card.brightness.value,
-                certainty: PanelText.certainty(card.brightnessKnowledge), certaintyHelp: PanelText.mark(card.brightnessKnowledge)?.help ?? ""
+                certainty: PanelText.certainty(card.brightnessKnowledge), certaintyHelp: PanelText.mark(card.brightnessKnowledge)?.help ?? "",
+                secondary: card.nits.map { (scale: NitsScale) in { (value: Double) in scale.nits(at: value).map(NitsScale.describe) } },
+                note: PanelText.nitsTip(card),
+                prompt: prompt
             ) { value, final in
                 model.setBrightness(value, tag: card.tag, final: final)
             }

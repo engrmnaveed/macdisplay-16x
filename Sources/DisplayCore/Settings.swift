@@ -12,6 +12,10 @@ public struct DisplaySettings: Codable, Sendable, Equatable {
     public var hardwareFloor: Double?
     public var softwareZeroLevel: Double?
     public var allowBlackAtZero: Bool?
+    /// Nits at 100% brightness, entered by the user. Wins over what the monitor reports.
+    public var nitsMaximum: Double?
+    /// Nits of white at the lowest hardware step, entered by the user.
+    public var nitsMinimum: Double?
     // Restore
     public var restoreFloor: Double?
     public var restorePolicy: RestorePolicy?
@@ -43,6 +47,8 @@ public struct DisplaySettings: Codable, Sendable, Equatable {
         result.hardwareFloor = hardwareFloor ?? fallback.hardwareFloor
         result.softwareZeroLevel = softwareZeroLevel ?? fallback.softwareZeroLevel
         result.allowBlackAtZero = allowBlackAtZero ?? fallback.allowBlackAtZero
+        result.nitsMaximum = nitsMaximum ?? fallback.nitsMaximum
+        result.nitsMinimum = nitsMinimum ?? fallback.nitsMinimum
         result.restoreFloor = restoreFloor ?? fallback.restoreFloor
         result.restorePolicy = restorePolicy ?? fallback.restorePolicy
         result.wakeRestoreDelay = wakeRestoreDelay ?? fallback.wakeRestoreDelay
@@ -158,6 +164,8 @@ public struct EffectiveDisplaySettings: Sendable, Equatable {
     public var allowDDCOnAppleDisplay = SettingsDefaults.allowDDCOnAppleDisplay
     public var muteStrategy = SettingsDefaults.muteStrategy
     public var audioOutputName: String?
+    public var nitsMaximum: Double?
+    public var nitsMinimum: Double?
     public var minimumModeHeight = SettingsDefaults.minimumModeHeight
     public var showUnsafeModes = SettingsDefaults.showUnsafeModes
     public var colorTablesEnabled = SettingsDefaults.colorTablesEnabled
@@ -180,6 +188,8 @@ public struct EffectiveDisplaySettings: Sendable, Equatable {
         allowDDCOnAppleDisplay = layered.allowDDCOnAppleDisplay ?? SettingsDefaults.allowDDCOnAppleDisplay
         muteStrategy = layered.muteStrategy ?? SettingsDefaults.muteStrategy
         audioOutputName = layered.audioOutputName
+        nitsMaximum = layered.nitsMaximum
+        nitsMinimum = layered.nitsMinimum
         minimumModeHeight = layered.minimumModeHeight ?? SettingsDefaults.minimumModeHeight
         showUnsafeModes = layered.showUnsafeModes ?? SettingsDefaults.showUnsafeModes
         colorTablesEnabled = global.colorTablesEnabled ?? SettingsDefaults.colorTablesEnabled

@@ -37,7 +37,7 @@ The icon keeps the system's color in every skin.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/display-page-dark.webp">
-  <img src="../assets/display-page-light.webp" width="300" align="right" alt="A display's page with its Picture, Brightness and On the desk sections.">
+  <img src="../assets/display-page-light.webp" width="300" align="right" alt="A display's page with its Picture, Brightness and Brightness in nits sections.">
 </picture>
 
 Click the sliders button on a card. Everything about that one display is here, in sections:

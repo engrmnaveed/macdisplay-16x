@@ -43,10 +43,10 @@ for look in light dark; do
     # The panel, whole: the README's hero and the panel page.
     webp "$surfaces/panel-home-$look.png" "panel-$look"
     # One card from the panel: the second display, with brightness, text size, volume and input.
-    "$tool" crop 46 520 676 480 "$surfaces/panel-home-$look.png" "$work/card.png"
+    "$tool" crop 46 574 676 534 "$surfaces/panel-home-$look.png" "$work/card.png"
     webp "$work/card.png" "card-$look"
     # The first display's card, whose monitor ignores volume: "No volume control" in its place.
-    "$tool" crop 46 120 676 420 "$surfaces/panel-home-$look.png" "$work/card-no-volume.png"
+    "$tool" crop 46 120 676 474 "$surfaces/panel-home-$look.png" "$work/card-no-volume.png"
     webp "$work/card-no-volume.png" "card-no-volume-$look"
     # The calm note when a monitor kept its value.
     "$tool" crop 40 44 688 124 "$surfaces/panel-kept-value-$look.png" "$work/note-kept-value.png"
@@ -63,10 +63,11 @@ for look in light dark; do
     webp "$surfaces/settings-general-$look.png" "settings-general-$look"
     webp "$surfaces/settings-scenes-$look.png" "settings-scenes-$look"
     webp "$surfaces/settings-appearance-$look.png" "settings-appearance-$look"
-    # Sections of a display's page, inside the panel's edge.
-    "$tool" crop 30 1250 708 1160 "$surfaces/detail-color-on-$look.png" "$work/hdr-color.png"
+    # Sections of a display's page, inside the panel's edge. They start below Brightness in
+    # nits, which the LG has from its data sheet.
+    "$tool" crop 30 1770 708 1160 "$surfaces/detail-color-on-$look.png" "$work/hdr-color.png"
     webp "$work/hdr-color.png" "hdr-color-$look"
-    "$tool" crop 30 1250 708 590 "$surfaces/detail-scaling-waiting-$look.png" "$work/more-sizes.png"
+    "$tool" crop 30 1770 708 590 "$surfaces/detail-scaling-waiting-$look.png" "$work/more-sizes.png"
     webp "$work/more-sizes.png" "more-sizes-$look"
     # The menu bar icon in its three states, without the rest of the menu bar.
     for state in normal attention safe-mode; do

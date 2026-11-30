@@ -67,6 +67,93 @@ public struct BrightnessComposition: Sendable, Equatable {
     }
 }
 
+/// The reserved mapping from the brightness scale to nits, for one display: an estimate,
+/// never a measurement.
+///
+/// Across the hardware range, a straight line from the light of white at the lowest step to
+/// the maximum. Without the lowest step's light the line starts at 0, which reads low near
+/// the bottom, and nothing is said at the lowest step itself. Below the switchover, software
+/// dimming multiplies the picture's values by its gain, and the light falls with the gain to
+/// the power of the panel's gamma.
+public struct NitsScale: Sendable, Equatable {
+    /// Where the maximum comes from.
+    public enum Source: String, Sendable, Equatable {
+        /// Entered by the user, from a data sheet or a measurement.
+        case entered
+        /// The maker's typical brightness for the model, from the app's list of data sheets.
+        case dataSheet
+        /// The monitor's EDID.
+        case monitor
+    }
+
+    /// Where the light at the lowest step comes from.
+    public enum LowestSource: String, Sendable, Equatable {
+        /// Entered by the user.
+        case entered
+        /// Measured by a review of the model, from the app's data sheets.
+        case measured
+        /// A share of the maximum typical of measured monitors.
+        case assumed
+    }
+
+    /// The share of the maximum a monitor gives at its lowest brightness step, where nothing
+    /// better is known: the middle of the monitors reviews measured (DataSheets.swift). A
+    /// monitor's 0% is its dimmest backlight, never darkness.
+    public static let typicalLowestShare = 0.1
+
+    /// Nits at 100% brightness.
+    public var maximum: Double
+    /// Nits of white at the lowest hardware step. Nil only for a scale built without one, as
+    /// in a test: then nothing is said at the lowest step.
+    public var minimum: Double?
+    public var minimumSource: LowestSource
+    public var source: Source
+    /// The maker's sheet for the model, when it is listed: the maximum's source when that is
+    /// `dataSheet`, and the lowest step's when that is `measured`.
+    public var sheet: DataSheetEntry?
+    public var composition: BrightnessComposition
+    /// The gain software dimming applies at its lowest level.
+    public var softwareZero: Double
+
+    /// The usual gamma of a desktop panel.
+    public static let gamma = 2.2
+
+    public init(maximum: Double, minimum: Double? = nil, minimumSource: LowestSource = .entered, source: Source, sheet: DataSheetEntry? = nil, composition: BrightnessComposition, softwareZero: Double) {
+        self.maximum = maximum
+        self.minimum = minimum
+        self.minimumSource = minimumSource
+        self.source = source
+        self.sheet = sheet
+        self.composition = composition
+        self.softwareZero = softwareZero
+    }
+
+    /// The estimate at a point on the composite scale, or nil when there is nothing honest to say.
+    public func nits(at composite: Double) -> Double? {
+        let parts = composition.split(composite)
+        guard let hardware = parts.hardware, maximum > 0 else { return nil }
+        if minimum == nil && hardware <= 0 { return nil }
+        let low: Double = min(minimum ?? 0, maximum)
+        let lit: Double = low + (maximum - low) * hardware
+        let gain: Double = parts.software.map { softwareZero + $0 * (1 - softwareZero) } ?? 1
+        return lit * pow(gain, NitsScale.gamma)
+    }
+
+    /// "≈ 155 nits": five-nit steps from 100, whole nits from 10, tenths below.
+    public static func describe(_ nits: Double) -> String {
+        let shown: String
+        switch nits {
+        case 100...:
+            let rounded = Int((nits / 5).rounded()) * 5
+            shown = rounded >= 1_000 ? "\(rounded / 1_000),\(String(format: "%03d", rounded % 1_000))" : String(rounded)
+        case 10...: shown = String(Int(nits.rounded()))
+        case 1...: shown = String(format: "%.1f", nits)
+        default: return "< 1 nit"
+        }
+        return "≈ \(shown) nits"
+    }
+}
+
 /// Floors that keep a display usable whatever asked for the change.
 public struct BrightnessSafety: Sendable, Equatable {
     /// An automatic restore never takes software dimming below this level on the composite
