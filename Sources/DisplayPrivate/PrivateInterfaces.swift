@@ -113,11 +113,16 @@ public final class AVService: @unchecked Sendable {
     /// The display pipeline this service belongs to, for example `dcpext0`.
     public let location: String
     public let edid: [UInt8]
+    /// The registry entry this service was made from. macOS makes a new entry when it
+    /// rebuilds a display's link, for example across sleep, and a service made from the
+    /// old one stops working. Two services with the same number reach the same entry.
+    public let registryID: UInt64
 
-    fileprivate init(reference: CFTypeRef, location: String, edid: [UInt8]) {
+    fileprivate init(reference: CFTypeRef, location: String, edid: [UInt8], registryID: UInt64) {
         self.reference = reference
         self.location = location
         self.edid = edid
+        self.registryID = registryID
     }
 
     public func write(chipAddress: UInt8, dataAddress: UInt8, bytes: [UInt8]) -> IOReturn {
@@ -162,7 +167,9 @@ public enum AVServiceDirectory {
             if let copyEDID, copyEDID(reference, &data) == KERN_SUCCESS, let data {
                 edid = [UInt8](data.takeRetainedValue() as Data)
             }
-            services.append(AVService(reference: reference, location: pipelineName(of: entry), edid: edid))
+            var registryID: UInt64 = 0
+            IORegistryEntryGetRegistryEntryID(entry, &registryID)
+            services.append(AVService(reference: reference, location: pipelineName(of: entry), edid: edid, registryID: registryID))
         }
         return services.sorted { $0.location < $1.location }
     }

@@ -46,6 +46,85 @@ enum PanelText {
         }
     }
 
+    // MARK: Nits
+
+    /// Where the maximum comes from, as a small tag.
+    static func nitsSource(_ source: NitsScale.Source) -> String {
+        switch source {
+        case .entered: "Entered"
+        case .dataSheet: "Data sheet"
+        case .monitor: "Reported"
+        }
+    }
+
+    /// Where the maximum comes from, inside a sentence: "the value you entered", "Lenovo's
+    /// figure for the ThinkVision P32p-20", "what the monitor reports in its EDID".
+    static func nitsOrigin(_ scale: NitsScale) -> String {
+        switch scale.source {
+        case .entered: "the value you entered"
+        case .dataSheet: scale.sheet.map { "\($0.maker)'s figure for the \($0.model)" } ?? "the maker's figure"
+        case .monitor: "what the monitor reports in its EDID"
+        }
+    }
+
+    /// The bubble that asks for the maximum where none is known.
+    static let nitsAsk = "Add nits"
+
+    /// What VoiceOver says for that bubble.
+    static func nitsAskLabel(_ card: PanelModel.Card) -> String {
+        "Add the brightness in nits for \(card.name)"
+    }
+
+    /// A number of nits as typed: whole from 10 up, and below that whole when it is whole.
+    static func nitsNumber(_ value: Double) -> String {
+        value >= 10 || value == value.rounded() ? String(Int(value.rounded())) : String(format: "%.1f", value)
+    }
+
+    /// The tooltip of the brightness bar, about the estimate.
+    static func nitsTip(_ card: PanelModel.Card) -> String {
+        guard card.offersNits else { return "" }
+        guard let scale = card.nits else {
+            return "No estimate in nits: this monitor does not report its brightness, and its model is not in Display 16X's data sheets. Click Add nits to give its maximum."
+        }
+        return "Estimated from \(nitsNumber(scale.maximum)) nits at 100%, \(nitsOrigin(scale)). More on the display's page."
+    }
+
+    /// What the estimate is based on, for the display's page.
+    static func nitsBasis(_ card: PanelModel.Card) -> String {
+        guard let scale = card.nits else {
+            return "This monitor does not report its brightness, and its model is not in Display 16X's data sheets. Enter its maximum from its data sheet, and an estimate in nits shows above its brightness bar."
+        }
+        var text = "An estimate, not a measurement: a straight line from the lowest step to 100%, and software dimming below that. \(nitsNumber(scale.maximum)) nits at 100% is \(nitsOrigin(scale))."
+        if scale.source == .dataSheet { text += " Enter your own figure to use it instead." }
+        text += " " + nitsLowestSentence(scale)
+        return text
+    }
+
+    /// What the page says about the light at the lowest step.
+    static func nitsLowestSentence(_ scale: NitsScale) -> String {
+        guard let low = scale.minimum else { return "" }
+        let figure = "\(nitsNumber(low)) nits"
+        switch scale.minimumSource {
+        case .entered:
+            return "At the lowest step it is \(figure), the value you entered."
+        case .measured:
+            let model = scale.sheet.map { "the \($0.model)" } ?? "this model"
+            return "At the lowest step it is \(figure), as \(scale.sheet?.lowestMeasuredBy ?? "a review") measured \(model)."
+        case .assumed:
+            return "At the lowest step it is about \(figure), assumed: a tenth of the maximum, typical of measured monitors. Enter the light at the lowest step for a closer estimate near the bottom."
+        }
+    }
+
+    /// The tag beside the lowest step on the display's page.
+    static func nitsLowestSource(_ scale: NitsScale?) -> String {
+        switch scale?.minimumSource {
+        case .entered: "Entered"
+        case .measured: "Measured"
+        case .assumed: "Assumed"
+        case nil: "Not known"
+        }
+    }
+
     /// How a value bar draws a value known this way.
     static func certainty(_ knowledge: ValueKnowledge?) -> ValueBar.Certainty {
         switch knowledge {

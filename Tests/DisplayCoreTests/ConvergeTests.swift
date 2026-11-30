@@ -75,6 +75,24 @@ struct ConvergeTests {
         #expect(rig.engine.availability(of: .volume, for: tag) == .unavailable("The monitor reports a volume level and ignores changes to it."))
     }
 
+    @Test("A re-send that fails never reached the monitor, so the unchanged reading counts no strike")
+    func failedResendIsNoEvidence() async throws {
+        let (rig, ddc) = await makeRig()
+        ddc.clearWrites()
+        // The write is accepted and lost; the monitor still reports 50; the re-send fails.
+        ddc.dropNextWrites(1)
+        ddc.beforeRead = { ddc.failWrites = true }
+        let entry = try #require(await rig.run(.set, .brightness, on: .tag(1), value: .absolute(0.4), origin: .interface).entries.first)
+        ddc.beforeRead = nil
+        ddc.failWrites = false
+        #expect(entry.outcome == .failed)
+        #expect(entry.detail == "sent 40, but the display reports 50", "the result is as before")
+        #expect(ddc.writes(to: .hardwareBrightness) == [40], "the re-send did not reach the monitor")
+        #expect(evidence(rig, .hardwareBrightness) == nil, "no strike toward \"ignores changes\"")
+        #expect(rig.settings.recordSettings(tag).values[.hardwareBrightness] == 0.5, "tracked at what the monitor reports")
+        #expect(rig.engine.availability(of: .brightness, for: tag).isAvailable)
+    }
+
     @Test("The LG's 41 after a drag from 50 to 40 proves the control works, and never counts against it")
     func movedPartWay() async throws {
         let (rig, ddc) = await makeRig()

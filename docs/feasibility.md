@@ -1050,6 +1050,39 @@ Checks for a later round, in this order, each with the owner at the desk:
 12. A wake of ten minutes or more with HDR protected and the HDR profile set.
 13. With an Apple display, or the MacBook's lid open: reference presets, True Tone off in HDR, and what direct XDR upscaling would drive.
 
+## 29 November 2026 · What the Mac knows about a display's nits · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+
+`spikes/nits-probe.swift`, read-only. The Lenovo P32p-20 was on HDMI and the LG SDQHD on USB-C, rotated, with the MacBook's lid closed and no copy of Display 16X running. The probe reads four sources: the EDID itself, the I/O registry, the ColorSync profile in use and AppKit's headroom.
+
+| | LG SDQHD | Lenovo P32p-20 |
+| --- | --- | --- |
+| EDID | 1.4. CTA HDR static metadata: desired maximum 295.4 nits (code 82), maximum frame average 295.4, desired minimum 0.298 (code 81) | 1.3. No luminance in any block |
+| Registry, `DisplayAttributes.Luminance` | max 295.37, frame average 295.37, min 0.30: macOS's reading of the same EDID | not given |
+| Registry, the framebuffer's `BLNitsCap` | 295.37 (16.16), the EDID's maximum again | not given |
+| ColorSync profile, luminance tag (`lumi`) | none | none |
+| AppKit headroom, HDR off | 1.0, 1.0, 0.0 | 1.0, 1.0, 0.0 |
+
+- **For an external monitor the Mac knows what the EDID says, and nothing more.** The registry and the framebuffer repeat it. The Lenovo's EDID has no luminance, and no other source gives one, so its maximum can only come from its data sheet.
+- **The EDID's minimum is the panel's black level**, the darkest it shows. It is not how bright white is at the lowest backlight step. It cannot be the low end of a brightness estimate.
+- **The EDID's maximum is for HDR content.** On a monitor without a separate SDR limit it is the panel's peak, so it stands for 100% brightness in SDR. The LG's data sheet gives 300 nits typical.
+- **The built-in panel has more**, and is out of scope here (the lid was closed). Its backlight entry carries `CurrentNits` (0 with the lid closed), an uncalibrated `BrightnessMilliNits` of 140,000 and a calibration factor. Its framebuffer has a `BLNitsCap` of about 400 nits.
+
+## 29 November 2026 · Why the Lenovo shows no nits · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+
+`spikes/edid-blocks-probe.swift`, read-only, with the test build of Display 16X running. The Lenovo P32p-20 was on HDMI and the LG SDQHD on USB-C. Reported by the owner: the LG showed nits and the Lenovo did not, during a drag or after.
+
+| | LG SDQHD (USB-C) | Lenovo P32p-20 (HDMI) |
+| --- | --- | --- |
+| EDID | 1.4. CTA blocks: audio, video, speaker, colorimetry, HDR static metadata (`06 05 01 52 52 51`) | 1.3. CTA blocks: video, audio, speaker, HDMI 1.4 and HDMI Forum vendor blocks, YCbCr 4:2:0 map. No HDR static metadata |
+| Registry, `DisplayAttributes.Luminance` | 295.37 | not given |
+| Apple's display overrides (`/System/Library/Displays/.../Overrides`) | a folder for LG's maker code | none for Lenovo's |
+| ColorSync profile, luminance tag | none | none |
+| DDC | brightness 0 to 100 only: MCCS has no code for a luminance in nits | the same |
+
+- **The Lenovo gives its brightness nowhere the Mac can read.** The app's path was right: no value entered, no figure from the monitor, so no estimate. The fault was that the card said nothing about it, and the field on the page dropped a typed value unless Return was pressed.
+- **Lenovo's data sheet gives 350 nits** for the P32p-20 (PSREF). The app now carries the makers' figures for about 50 well-known models, matched by the EDID's maker code and model name.
+- Not checked: whether the Lenovo's EDID on DisplayPort or USB-C carries HDR metadata. Changing the connection is outside this check.
+
 ## Running the probes
 
 The hardware report is part of the command line tool. It is read-only and needs no app:

@@ -38,7 +38,18 @@ struct PanelView: View {
     }
 
     private func go(_ next: PanelRoute) {
+        // Asked from a card, the field is wanted on that display's page only.
+        if let asked = model.nitsAsked, next != .display(asked) { model.nitsAsked = nil }
         route.wrappedValue = next
+    }
+
+    /// Scrolls a display's page opened from Add nits to the field, once.
+    private func reveal(_ route: PanelRoute, _ proxy: ScrollViewProxy) {
+        guard case .display(let tag) = route, model.nitsAsked == tag else { return }
+        Task { @MainActor in
+            proxy.scrollTo(NitsSection.anchor(tag), anchor: .center)
+            model.nitsAsked = nil
+        }
     }
 
     var body: some View {
@@ -46,7 +57,11 @@ struct PanelView: View {
             PanelNotices(model: model, layoutModel: layoutModel)
             ViewThatFits(in: .vertical) {
                 page
-                ScrollView(.vertical) { page }
+                ScrollViewReader { (proxy: ScrollViewProxy) in
+                    ScrollView(.vertical) { page }
+                        .onAppear { reveal(route.wrappedValue, proxy) }
+                        .onChange(of: route.wrappedValue) { _, next in reveal(next, proxy) }
+                }
             }
             PanelFooter(route: route.wrappedValue, arrange: { go(route.wrappedValue == .arrange ? .home : .arrange) }, openSettings: openSettings, quit: quit)
         }

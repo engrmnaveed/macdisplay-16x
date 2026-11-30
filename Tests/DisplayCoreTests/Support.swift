@@ -94,6 +94,7 @@ final class FakeController: DisplayController, @unchecked Sendable {
     private var _writes: [(control: ControlID, raw: Double, access: ControlAccess)] = []
     private var _failWrites = false
     private var _failReads = false
+    private var _failure = ControlFailure.noReply
     private var _ignoreWrites = false
     private var _outcome: DetectionOutcome
     private var _invalidated = false
@@ -168,6 +169,12 @@ final class FakeController: DisplayController, @unchecked Sendable {
         set { lock.withLock { _failReads = newValue } }
     }
 
+    /// What failing writes and reads report. A monitor that does not answer, unless set.
+    var failure: ControlFailure {
+        get { lock.withLock { _failure } }
+        set { lock.withLock { _failure = newValue } }
+    }
+
     /// The device accepts the bytes and does nothing, which is what a monitor that is not
     /// ready after wake does.
     var ignoreWrites: Bool {
@@ -215,7 +222,7 @@ final class FakeController: DisplayController, @unchecked Sendable {
         if let hook = beforeRead { await hook() }
         return lock.withLock {
             _reads.append(control)
-            if _failReads { return .failure(.noReply) }
+            if _failReads { return .failure(_failure) }
             if _silentReads > 0 {
                 _silentReads -= 1
                 return .failure(.noReply)
@@ -227,7 +234,7 @@ final class FakeController: DisplayController, @unchecked Sendable {
 
     func write(_ control: ControlID, raw: Double, access: ControlAccess) async -> RawWriteOutcome {
         lock.withLock {
-            if _failWrites { return .failed(.noReply) }
+            if _failWrites { return .failed(_failure) }
             _onWrite?(control)
             _writes.append((control, raw, access))
             if _dropWrites > 0 {

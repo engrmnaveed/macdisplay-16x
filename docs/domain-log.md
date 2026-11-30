@@ -6,6 +6,80 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 30 November 2026 · Two small fixes after review, both in the core
+
+- **A luminance code of 0 in an EDID's HDR static metadata means "not indicated"** (CTA-861), not 50 nits. The parser in `Identity.swift` now passes over a zero maximum and takes a zero minimum as no minimum, so such a monitor outside the data sheets asks for its nits instead of showing "≈ 50 nits" as Reported.
+- **A re-send that fails no longer counts toward "ignores changes"** (`ControlService.write`, found by the Fable session): the write never reached the monitor, so the unchanged reading is no evidence. The result and the tracking are as before.
+
+## 30 November 2026 · Brightness in nits: a monitor's 0% is not darkness
+
+The owner saw the LG SDQHD at 1%, software dimming off, read "≈ 3.4 nits" while the screen was plainly lit. The estimate drew a straight line from 0 nits at the monitor's lowest step, by the rule of the 29 November entry below. That rule was wrong: the percentage covers the monitor's own range, from its dimmest backlight to its brightest, and its dimmest is well lit. Fixed on `claude/nits-readout`.
+
+- **Measured, no maker publishes it.** Reviews measured the light at the lowest backlight step: Dell U2720Q 29 nits, U2723QE 33, U3223QE 36, ASUS ProArt PA278CV 38, PA278QV 55 (RTINGS), LG DualUp 28MQ780 56 (Tom's Hardware). That is 8% to 19% of each model's typical maximum, a tenth in the middle. RTINGS says most monitors should be well below 65 nits at their lowest setting.
+- **Rule, replacing the old one:** the light at the lowest step is the user's value, else a review's measurement of the model, else a tenth of the maximum, marked "Assumed" on the page. It is never 0, and the estimate is shown at the lowest step too. The LG at 1% now reads about 58 nits.
+- **Not known:** how far a unit's lowest step strays from its model's measurement, and whether every monitor's brightness setting is close to a straight line in light between its two ends. Nothing on the test desk has been measured with a light meter.
+- **For the planning thread:** a tenth of the maximum is an assumption, a typical figure rather than the monitor's own. The page says so. If the product should rather say nothing at the low end without a measurement, that is a decision to make.
+
+## 29 November 2026 · Brightness in nits: makers' data sheets, and a card that asks
+
+The owner saw nits on the LG and none on the Lenovo, and asked for the cause and a proper fix. The cause, measured (see `docs/feasibility.md`, "Why the Lenovo shows no nits"): the Lenovo P32p-20 on HDMI gives its brightness nowhere the Mac can read, so by the rule of the first entry it had no estimate, and its card did not say so. The owner chose a list of makers' figures built into the app, no network at run time, with the card asking where the list has nothing. Built on `claude/nits-readout`.
+
+- **New source, and the order changed.** The maximum is: the user's value, then the maker's data sheet, then the EDID, then nothing. **Rule:** the data sheet comes before the EDID, because an HDR monitor's EDID gives its peak for HDR content and the estimate is for SDR. The LG now shows 300 nits from LG's sheet instead of 295 from its EDID. This changes the first entry's order ("user entered, then EDID"), by the owner's direction.
+- **The list:** about 50 models, each figure the maker's typical brightness, read from the maker's spec page, data sheet or manual: 22 Lenovo ThinkVision, 16 Dell, 5 BenQ, 4 ASUS ProArt, 2 HP, the LG DualUp. Two came from a reseller's or a review's copy of the maker's figure, and say so in the list. A model goes in only with a figure found; none was guessed. Matched by the EDID's maker code and the model in its name, without case or punctuation.
+- **What a list cannot cover:** LG gives most models the same EDID name ("LG HDR 4K", "LG ULTRAGEAR"), so only the DualUp, whose name is its own, is in it. Samsung's EDID names were not checked and none is in it. Matching those would need their EDID product codes, from monitors on a desk. **Decision needed:** whether to grow the list from users' reports (`display16x displays` shows the name to add).
+- **LG's "Brightness (Min.)"** on its spec pages is the least a unit's maximum may be, not the light at the lowest step. It is not used.
+- **A monitor with no figure shows "Add nits"** in the bubble's place, which opens its page at the field and gives it the keyboard. The field now saves when it loses the keyboard or the page closes, not only on Return. The card keeps the bubble's room either way, so it does not change height when a figure is given.
+- **Architecture:** `DataSheets.swift` in the core holds the list and the matching. `NitsScale.Source` gains `dataSheet`, and the scale carries the sheet it came from.
+
+## 29 November 2026 · Brightness in nits: what a monitor says about itself, and what an estimate may claim
+
+The owner asked for nits next to the brightness percentage and first chose both numbers inside the bar. After trying it on the desk, they chose a bubble above the end of the fill instead: the bar keeps the percentage alone, and a card whose monitor has a maximum is 27 points taller for the bubble's room. Built on `claude/nits-readout`. Probe results are in `docs/feasibility.md` ("What the Mac knows about a display's nits"), on a Mac17,9 with macOS 27.2.1, with the Lenovo P32p-20 on HDMI and the LG SDQHD on USB-C.
+
+- **For an external monitor, the Mac knows only what its EDID says.** The LG's HDR static metadata gives a maximum of 295 nits; its data sheet says 300. The Lenovo's EDID 1.3 says nothing, and no other source has a figure. The registry's `Luminance` and `BLNitsCap` repeat the EDID and are undocumented, so the app reads the EDID itself.
+- **The EDID's minimum is the black level**, the darkest the panel shows, not how bright white is at the lowest backlight step. **Rule:** an estimate never takes it as its low end. Without the user's figure for the lowest step, the estimate starts from 0, the page says it reads low near the bottom, and nothing is shown at the lowest step rather than "0 nits". (Replaced on 30 November: a monitor's lowest step is lit. See that entry.)
+- **Software dimming scales light by its gain to the power of the gamma**, 2.2, because it multiplies the picture's values, not its light.
+- **The estimate says what it is based on**: an approximately-equal sign, the bar's tooltip, and a line on the display's page naming the source of the maximum (Reported or Entered). A value the user enters wins over the monitor's, and clearing it brings the monitor's back. No monitor here has been measured with a light meter.
+- **Architecture:** the reserved "mapping from the scale to nits per display" is now `NitsScale` in `Brightness.swift`. The two values are settings of the display record (`nitsMaximum`, `nitsMinimum`), set through the engine as `FeatureRegistry.withNits`, layered on `withSkin`. The display's snapshot carries the EDID's luminance. Scope: external monitors whose brightness goes over DDC, in SDR.
+- **For the planning thread, a later feature:** the built-in panel's registry entries carry live nits: `CurrentNits`, an uncalibrated `BrightnessMilliNits` and a `BLNitsCap` of about 400. That could give real readings on the built-in panel, not an estimate. Nothing is built or reserved for it. Seen with the lid closed only.
+- **On the desk, the owner asked why the Lenovo showed no nits.** A monitor that reports no maximum shows the percentage alone, and only the bar's tooltip and the display's page say a maximum can be entered. Someone who does not point at the bar may not find out. Resolved the same day: see the entry above, on makers' data sheets and a card that asks.
+- **The guide's pictures are fixed crops of the renders.** A new section on a display's page moved two of them, the HDR and more-sizes sections, by 520 pixels, and `scripts/docs-pictures.sh` had to follow. A picture keyed to a section rather than an offset would not need that.
+
+## 29 November 2026 · macOS replaces a display's DDC service across sleep, and the display keeps its place
+
+Reported by the owner on the Homebrew 0.5.2: the Lenovo's brightness could not be changed, with "LEN P32p-20: the connection reported an error (write failed with 0x10000003)". Mac17,9, macOS 27.2.1 (26B131), Lenovo P32p-20 on the Mac's HDMI port, LG SDQHD on USB-C. The app had been running for 41 hours, through 166 sleeps. The planning thread gathered the evidence read-only. The state could not be produced on demand, so what follows about the fix is proven by unit tests and not on hardware.
+
+**What was seen**
+
+- Every write and every read from the running app to the Lenovo failed with 0x10000003. That is the Mach error for a message sent to a port that no longer exists. It is not a DDC failure: nothing reached the monitor.
+- At the same moment a fresh process (`display16x probe --capabilities`) read the Lenovo without trouble. The monitor and the port were fine. Only the service the running app had taken 41 hours earlier was dead.
+- The I/O registry showed the AV service entries of both external displays with high, neighbouring registry numbers: both had been made anew, recently and together, long after the app paired with the first ones.
+- The LG kept working in the same app.
+
+**How macOS behaves**
+
+- macOS can make the AV service of an external display anew while the display stays connected. The display keeps its system display ID and its UUID, and the window server reports no display added or removed. A service made from the old registry entry then fails every send, for good. Nothing announces it.
+- Not known: at which of the 166 sleeps this happened, and what sets it off. The 75 second display sleep in the feasibility notes did not do it: the running app's writes were accepted after that wake.
+- Why the LG kept working: after a long standby the LG leaves the system for a few seconds at wake and comes back with the same display ID (feasibility notes, "A display sleep of five and a half hours"), so the app saw it removed and added and built its controllers again, with the service of that day. The Lenovo on HDMI never leaves the system, so it kept the controller, and the service, from the app's start.
+
+**What the app does now**
+
+- No controller keeps a DDC channel of its own. The channels are taken again at every topology read, which already ran at start, after a reconfiguration and after wake, and every command uses the display's current one. What a probe learned about the monitor stays: nothing is probed again and nothing is read that was not read before.
+- A send that finds its connection gone takes the display's current channel once and is sent again once, on the display's own queue. One renewal per command. A monitor that fails or stays silent for an ordinary reason is not renewed and keeps its bounded retries.
+- A lost connection is its own kind of failure. When no working channel can be found, the user reads "Display 16X lost its control channel to this monitor (try again, and if it stays, unplug the monitor and plug it in again, or quit and reopen Display 16X)", and the code goes to the log. Trying again is real advice: every command looks for the channel once more, and a display that is still waking has one a moment later.
+- A lost connection is never evidence about the monitor. It cannot mark a control as one the monitor ignores: that needs a value the monitor reported after a write it received.
+- The log now says, as a notice, when macOS has replaced a display's channel and when a send renewed one, with the registry numbers. The next report of this kind can be read from the log, including at which wake it happens.
+- Idle stays idle: no timer, no polling and nothing new at wake. The lookup runs only when a send has just failed.
+
+**Rules for the product**
+
+- A handle to a display's service is good for one use, not for the life of the display. Whatever holds one across a sleep must be ready to take a new one.
+- "The connection is gone" and "the monitor did not answer" are different findings, and only the second says anything about the monitor.
+
+**Open**
+
+- The I/O Kit errors "no such device" (0xe00002c0) and "not attached" (0xe00002d9) are treated like the Mach error, because they say the same of a device. Only the Mach error has been seen on this Mac. If a monitor in standby turns out to answer with one of them for an ordinary reason, the user would read the lost-channel message where "did not answer" would be right. The retries stay as they were in either case.
+- The architecture has the controller provider hand each controller its transport. It still does. The transport now holds the display's place in the inventory's channel list in place of a service. The controller boundary and the coordinator are unchanged.
+
 ## 27 November 2026 · After 0.5.1: sliders that changed width, and a monitor that drops writes while busy
 
 Reported by the owner after 0.5.1: a slider shrank while dragged with the word "sent" in its place, and "LEN P32p-20: sent 63, but the display reports 50." appeared after a drag. Measured on a Mac17,9 with macOS 27.2.1 (26B131), with the Lenovo P32p-20 on HDMI and the LG SDQHD on USB-C, rotated. The results are in `docs/feasibility.md`, "Reading a value back after a write". Fixed on `claude/fix-sliders-readback`. **This changes how the core verifies a write** (`DisplayCore/ControlService`, one line in `Coordinator`).

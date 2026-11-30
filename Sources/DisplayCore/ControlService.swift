@@ -118,6 +118,55 @@ public final class ControlService {
         )
     }
 
+    // MARK: Nits
+
+    /// Whether an estimate in nits can be given for a display once its maximum is known: an
+    /// external monitor whose own brightness the app sets over DDC.
+    public func offersNits(for tag: DisplayTag) -> Bool {
+        guard registry.live[tag] != nil, registry.record(for: tag)?.kind == .external,
+              owner(of: .hardwareBrightness, for: tag)?.kind == .ddc else { return false }
+        return composition(for: tag).hasHardware
+    }
+
+    /// The display's mapping from brightness to nits. The maximum is the one the user entered,
+    /// else the maker's typical brightness from the app's data sheets, else the one the
+    /// monitor's EDID gives. The data sheet comes before the EDID because an HDR monitor's EDID
+    /// gives its peak for HDR content, and the estimate is for SDR. Nil when none is known:
+    /// then no nits are shown, and the card asks for the maximum.
+    ///
+    /// The light at the lowest step is the one the user entered, else the one a review
+    /// measured for the model, else a tenth of the maximum, typical of measured monitors.
+    public func nitsScale(for tag: DisplayTag) -> NitsScale? {
+        guard offersNits(for: tag), let live = registry.live[tag] else { return nil }
+        let effective = settings.effective(tag)
+        let maximum: Double
+        let source: NitsScale.Source
+        let identifiers = live.snapshot.identifiers
+        let sheet: DataSheetEntry? = DataSheets.entry(vendor: identifiers.vendor, productName: identifiers.productName ?? live.snapshot.name)
+        if let entered = effective.nitsMaximum, entered > 0 {
+            (maximum, source) = (entered, .entered)
+        } else if let sheet {
+            (maximum, source) = (sheet.nits, .dataSheet)
+        } else if let reported = live.snapshot.reportedLuminance?.maximum, reported > 0 {
+            (maximum, source) = (reported, .monitor)
+        } else {
+            return nil
+        }
+        let lowest: Double
+        let lowestSource: NitsScale.LowestSource
+        if let entered = effective.nitsMinimum, entered > 0 {
+            (lowest, lowestSource) = (entered, .entered)
+        } else if let measured = sheet?.lowest {
+            (lowest, lowestSource) = (measured, .measured)
+        } else {
+            (lowest, lowestSource) = (maximum * NitsScale.typicalLowestShare, .assumed)
+        }
+        return NitsScale(
+            maximum: maximum, minimum: lowest, minimumSource: lowestSource, source: source, sheet: sheet,
+            composition: composition(for: tag), softwareZero: effective.effectiveSoftwareZeroLevel
+        )
+    }
+
     public static func title(of control: ControlID) -> String {
         switch control {
         case .brightness, .hardwareBrightness: "brightness"
@@ -364,6 +413,9 @@ public final class ControlService {
         var reported: Double?
         var reads = 0
         var resends = 0
+        // A re-send that never reached the monitor: what it reports then says nothing about
+        // whether it ignores the control.
+        var resendFailed = false
         attempt: while reads < ControlService.verificationReads {
             guard settings.recordSettings(tag).values[control] == target else { return replaced }
             reads += 1
@@ -384,7 +436,9 @@ public final class ControlService {
             switch await owner.controller.write(control, raw: raw, access: access) {
             case .written: continue attempt
             case .superseded: return replaced
-            case .failed: break attempt
+            case .failed:
+                resendFailed = true
+                break attempt
             }
         }
         guard let reported else {
@@ -396,7 +450,7 @@ public final class ControlService {
         // the control works. With nothing reported before, there is no evidence either way.
         // Only changes made by hand count: a restore right after wake can be ignored by a
         // monitor that is simply not ready yet.
-        if let reportedBefore, !origin.isAutomatic, !sequencer.isInWakeTransition {
+        if let reportedBefore, !resendFailed, !origin.isAutomatic, !sequencer.isInWakeTransition {
             noteWrite(control, kind: owner.kind, tag: tag, effective: !(owner.capability.isStepped ? reported == reportedBefore : abs(reported - reportedBefore) <= abs(mapping.rawMaximum - mapping.rawMinimum) * 0.01))
         }
         let actual = isSwitch ? (mapping.switchState(forRaw: reported).map { $0 ? 1.0 : 0.0 } ?? target) : mapping.normalized(for: reported)

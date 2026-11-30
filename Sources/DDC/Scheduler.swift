@@ -4,6 +4,15 @@ import Foundation
 public protocol I2CTransport: Sendable {
     func write(chipAddress: UInt8, dataAddress: UInt8, bytes: [UInt8]) throws
     func read(chipAddress: UInt8, dataAddress: UInt8, length: Int) throws -> [UInt8]
+    /// Takes the display's current connection in place of one that no longer exists, and
+    /// says whether there was one to take. Called on the display's queue, at most once
+    /// per command, after a send failed with `I2CError.isConnectionGone`.
+    func renewConnection(after error: I2CError) -> Bool
+}
+
+extension I2CTransport {
+    /// A transport with one fixed connection has nothing to renew.
+    public func renewConnection(after error: I2CError) -> Bool { false }
 }
 
 public struct I2CError: Error, Sendable, Equatable, CustomStringConvertible {
@@ -16,6 +25,19 @@ public struct I2CError: Error, Sendable, Equatable, CustomStringConvertible {
     }
 
     public var description: String { "\(operation) failed with 0x\(String(UInt32(bitPattern: code), radix: 16))" }
+
+    /// The Mach error for a message sent to a port that no longer exists. macOS makes a
+    /// display's service anew when it rebuilds the link, and the old one answers with this.
+    public static let portGone = Int32(bitPattern: 0x1000_0003)
+    /// The I/O Kit errors that say the same of a device: "no such device" and "not attached".
+    public static let noDevice = Int32(bitPattern: 0xE000_02C0)
+    public static let notAttached = Int32(bitPattern: 0xE000_02D9)
+
+    /// True when the connection itself is gone, as opposed to a monitor that did not answer
+    /// or refused. Sending again over the same connection cannot help. A new one can.
+    public var isConnectionGone: Bool {
+        code == I2CError.portGone || code == I2CError.noDevice || code == I2CError.notAttached
+    }
 }
 
 /// Time as the scheduler sees it, so tests run without sleeping.
@@ -226,9 +248,30 @@ public final class DDCScheduler: @unchecked Sendable {
         tuning.retryBackoffMilliseconds << min(attempt, 4)
     }
 
+    /// Sends one attempt's bytes. When the connection itself is gone, the transport takes
+    /// the display's current one and the attempt is sent again at once. `renewed` belongs
+    /// to one command, so a command renews once at most and this cannot loop. Any other
+    /// failure passes through untouched, to the bounded retries.
+    private func sending<T>(_ renewed: inout Bool, _ body: () throws -> T) throws -> T {
+        do {
+            return try body()
+        } catch let error as I2CError where error.isConnectionGone && !renewed {
+            renewed = true
+            guard transport.renewConnection(after: error) else { throw error }
+            return try body()
+        }
+    }
+
+    /// A connection that is gone is its own failure. It says nothing about the monitor.
+    private static func failure(_ error: any Error) -> DDCError {
+        if let error = error as? I2CError, error.isConnectionGone { return .connectionLost(String(describing: error)) }
+        return .transport(String(describing: error))
+    }
+
     private func performWrite(code: UInt8, value: UInt16, hostAddress: UInt8, tuning: DDCTuning) -> DDCWriteResult {
         let packet = DDCPacket.setFeature(code, value: value, hostAddress: hostAddress)
         var lastError = DDCError.noReply
+        var renewed = false
         for attempt in 0...max(0, tuning.retryCount) {
             if let lastWriteAt {
                 let elapsed = Int(clock.nowMilliseconds() &- lastWriteAt)
@@ -237,14 +280,16 @@ public final class DDCScheduler: @unchecked Sendable {
                 }
             }
             do {
-                for repetition in 0..<max(1, tuning.writeRepeatCount) {
-                    if repetition > 0 { clock.sleep(milliseconds: tuning.commandGapMilliseconds) }
-                    try transport.write(chipAddress: DDCAddress.chip, dataAddress: hostAddress, bytes: packet)
+                try sending(&renewed) {
+                    for repetition in 0..<max(1, tuning.writeRepeatCount) {
+                        if repetition > 0 { clock.sleep(milliseconds: tuning.commandGapMilliseconds) }
+                        try transport.write(chipAddress: DDCAddress.chip, dataAddress: hostAddress, bytes: packet)
+                    }
                 }
                 lastWriteAt = clock.nowMilliseconds()
                 return .sent(attempts: attempt + 1)
             } catch {
-                lastError = .transport(String(describing: error))
+                lastError = DDCScheduler.failure(error)
                 lastWriteAt = clock.nowMilliseconds()
                 if attempt < tuning.retryCount { clock.sleep(milliseconds: backoff(tuning, attempt: attempt)) }
             }
@@ -256,17 +301,20 @@ public final class DDCScheduler: @unchecked Sendable {
         let request = DDCPacket.getFeature(code)
         var lastError = DDCError.noReply
         var unconfirmed: FeatureReply?
+        var renewed = false
         for attempt in 0...max(0, tuning.retryCount) {
             // A monitor that did not answer in time gets longer on the next attempt.
             let readDelay = tuning.readDelayMilliseconds << min(attempt, 2)
             do {
-                // A command sent too soon after the last one is the usual reason for a missing reply.
-                for _ in 0..<max(1, tuning.readRequestRepeatCount) {
-                    clock.sleep(milliseconds: tuning.commandGapMilliseconds)
-                    try transport.write(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, bytes: request)
+                let bytes = try sending(&renewed) {
+                    // A command sent too soon after the last one is the usual reason for a missing reply.
+                    for _ in 0..<max(1, tuning.readRequestRepeatCount) {
+                        clock.sleep(milliseconds: tuning.commandGapMilliseconds)
+                        try transport.write(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, bytes: request)
+                    }
+                    clock.sleep(milliseconds: readDelay)
+                    return try transport.read(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, length: DDCPacket.featureReplyLength)
                 }
-                clock.sleep(milliseconds: readDelay)
-                let bytes = try transport.read(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, length: DDCPacket.featureReplyLength)
                 switch DDCReplyParser.parseFeatureReply(bytes, expecting: code, tolerance: tuning.tolerance) {
                 case .success(let reply):
                     guard reply.quirks.contains(.badChecksum), tuning.confirmUncheckedReads else { return .success(reply) }
@@ -282,7 +330,7 @@ public final class DDCScheduler: @unchecked Sendable {
                     lastError = error
                 }
             } catch {
-                lastError = .transport(String(describing: error))
+                lastError = DDCScheduler.failure(error)
             }
             if attempt < tuning.retryCount { clock.sleep(milliseconds: backoff(tuning, attempt: attempt)) }
         }
@@ -292,24 +340,27 @@ public final class DDCScheduler: @unchecked Sendable {
     private func performCapabilities(tuning: DDCTuning) -> Result<String, DDCError> {
         var text: [UInt8] = []
         var offset: UInt16 = 0
+        var renewed = false
         // A capabilities string is a few hundred bytes. The cap keeps a confused monitor from looping us.
         for _ in 0..<64 {
             var fragment: [UInt8]?
             var lastError = DDCError.noReply
             for attempt in 0...max(0, tuning.retryCount) {
                 do {
-                    for _ in 0..<max(1, tuning.readRequestRepeatCount) {
-                        clock.sleep(milliseconds: tuning.commandGapMilliseconds)
-                        try transport.write(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, bytes: DDCPacket.capabilitiesRequest(offset: offset))
+                    let bytes = try sending(&renewed) {
+                        for _ in 0..<max(1, tuning.readRequestRepeatCount) {
+                            clock.sleep(milliseconds: tuning.commandGapMilliseconds)
+                            try transport.write(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, bytes: DDCPacket.capabilitiesRequest(offset: offset))
+                        }
+                        clock.sleep(milliseconds: tuning.readDelayMilliseconds << min(attempt, 2))
+                        return try transport.read(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, length: DDCPacket.capabilitiesReplyLength)
                     }
-                    clock.sleep(milliseconds: tuning.readDelayMilliseconds << min(attempt, 2))
-                    let bytes = try transport.read(chipAddress: DDCAddress.chip, dataAddress: DDCAddress.host, length: DDCPacket.capabilitiesReplyLength)
                     switch DDCReplyParser.parseCapabilitiesFragment(bytes, expectingOffset: offset) {
                     case .success(let data): fragment = data
                     case .failure(let error): lastError = error
                     }
                 } catch {
-                    lastError = .transport(String(describing: error))
+                    lastError = DDCScheduler.failure(error)
                 }
                 if fragment != nil { break }
                 if attempt < tuning.retryCount { clock.sleep(milliseconds: backoff(tuning, attempt: attempt)) }
