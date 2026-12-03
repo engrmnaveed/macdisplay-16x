@@ -1,0 +1,51 @@
+name: Unit tests, repeated
+
+# Run by hand, on the owner's word. Builds the tests once, then runs them up to the given
+# number of times on the runner, where the stalled run of 30 November 2026 happened, and
+# stops at the first run that stalls or fails. A stalled run prints its stacks.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How many times to run the unit tests
+        required: true
+        default: '25'
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    name: Unit tests, repeated
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          uname -m
+          sw_vers
+          swift --version
+
+      - name: Build the tests
+        run: swift build --build-tests
+
+      - name: Unit tests, repeated
+        env:
+          RUNS: ${{ inputs.runs }}
+          # The tests are built already, so a run that is still going after two minutes is
+          # well past a green one.
+          STALL_SECONDS: '120'
+        run: |
+          case "$RUNS" in ''|*[!0-9]*) echo "runs must be a whole number"; exit 1 ;; esac
+          for i in $(seq 1 "$RUNS"); do
+            echo "== Run $i of $RUNS"
+            if ! scripts/unit-tests.sh --skip-build; then
+              echo "== Run $i of $RUNS stalled or failed; stopping here."
+              exit 1
+            fi
+          done
+          echo "== All $RUNS runs ended well."

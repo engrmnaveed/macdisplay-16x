@@ -155,10 +155,7 @@ import Testing
 
         let second = ColorRig(recoveryPersistence: recovery, system: system)
         await second.advanced.startWithDesk()
-        let start = Task { @MainActor in await second.colors.start() }
-        await settle()
-        second.rig.scheduler.advance(by: 1.01)
-        await start.value
+        await second.rig.whileSettling { await second.colors.start() }
         #expect(system.hdr[Fixture.lgID]?.isOn == false)
         #expect(second.rig.recovery.document.color == nil)
     }

@@ -37,12 +37,12 @@ jobs:
       - name: Build
         run: swift build
 
-      # Green runs take under two minutes here. A test that waits for something that never
-      # comes holds the run with no thread busy, so the step fails at its own limit, with its
-      # log, long before the job's.
+      # Green runs take under two minutes here. A run that has not ended after five minutes
+      # prints the tests still open and the stacks of every test process, then fails. The
+      # step's own limit stays the outer limit.
       - name: Unit tests
         timeout-minutes: 10
-        run: swift test
+        run: scripts/unit-tests.sh
 
       - name: Package the app and the command line tool
         run: scripts/package-macos.sh

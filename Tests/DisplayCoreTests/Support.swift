@@ -32,6 +32,9 @@ final class ManualScheduler: Scheduler {
     }
 
     var pendingCount: Int { items.count }
+
+    /// When the next scheduled work is due, if anything is scheduled.
+    var nextDue: Date? { items.map(\.fireAt).min() }
 }
 
 /// Records the order in which things happened across threads.
@@ -58,22 +61,115 @@ final class CapturingLogSink: LogSink, @unchecked Sendable {
     }
 }
 
-/// Waits for work that hops off the main actor, such as a fake controller call.
+// MARK: Waiting
+
+/// A fake controller's calls run off the main actor, on the shared thread pool, as a real
+/// monitor's do. When the run is busy, a call can wait there for a thread for seconds, so
+/// the waits below do not guess a time: they ask what this test still has in flight. Counted
+/// per test, because tests run side by side and only their own calls matter to them.
+final class OffMainCalls: @unchecked Sendable {
+    static let shared = OffMainCalls()
+    private let lock = NSLock()
+    private var started: [Test.ID?: Int] = [:]
+    private var inFlight: [Test.ID?: Int] = [:]
+
+    func begin() {
+        let test = Test.current?.id
+        lock.withLock {
+            started[test, default: 0] += 1
+            inFlight[test, default: 0] += 1
+        }
+    }
+
+    func end() {
+        let test = Test.current?.id
+        lock.withLock { inFlight[test, default: 0] -= 1 }
+    }
+
+    /// The calls this test has made so far, and how many of them have not returned.
+    var count: (started: Int, inFlight: Int) {
+        let test = Test.current?.id
+        return lock.withLock { (started[test] ?? 0, inFlight[test] ?? 0) }
+    }
+
+    /// Returns once every call this test sent off the main actor before it has started: a
+    /// job sent to the pool after them, at the same priority, starts after them.
+    @concurrent static func behindEarlierCalls() async {}
+}
+
+/// Lets the work in flight go as far as it can without the clock: what is queued on the main
+/// actor, and every call the test has sent to a fake controller, however long that call
+/// waits for a thread. It ends when a whole round started no new call.
 @MainActor
-func eventually(timeout: TimeInterval = 3, _ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(timeout)
-    while Date() < deadline {
+func settle(_ turns: Int = 30) async {
+    var before = OffMainCalls.shared.count.started
+    for _ in 0..<1_000 {
+        for _ in 0..<turns { await Task.yield() }
+        await OffMainCalls.behindEarlierCalls()
+        // A fake call is a few lines under a lock: once it has a thread, it returns.
+        while OffMainCalls.shared.count.inFlight > 0 { try? await Task.sleep(nanoseconds: 1_000_000) }
+        for _ in 0..<turns { await Task.yield() }
+        let after = OffMainCalls.shared.count.started
+        if after == before { return }
+        before = after
+    }
+}
+
+/// Waits until the condition holds, or until nothing more can happen without the clock:
+/// nothing left to run, and no fake call made or in flight for three rounds. It counts what
+/// the test's own work does, not time, so a busy run makes it slower rather than give up early.
+@MainActor
+func eventually(_ condition: @MainActor () -> Bool) async -> Bool {
+    var quietRounds = 0
+    var rounds = 0
+    while quietRounds < 3, rounds < 1_000 {
+        rounds += 1
         if condition() { return true }
-        try? await Task.sleep(nanoseconds: 1_000_000)
+        let before = OffMainCalls.shared.count.started
+        await settle()
+        quietRounds = OffMainCalls.shared.count.started == before ? quietRounds + 1 : 0
     }
     return condition()
 }
 
+/// Set inside work that a helper drives with the hand-held clock, so a wait within it leaves
+/// the clock, and the duty to end the work, to that helper.
+enum ClockDriver {
+    @TaskLocal static var active = false
+}
+
+/// Awaits work that should be over by now. If it is still waiting once everything in flight
+/// has finished, it waits on the hand-held clock, and nothing else will move it: the test
+/// fails, and the clock is moved to each next scheduled moment until the work ends, so a
+/// wait missed on the clock never holds the run. Every wait in the core has a timeout on it.
 @MainActor
-func settle(_ turns: Int = 30) async {
-    for _ in 0..<turns { await Task.yield() }
-    try? await Task.sleep(nanoseconds: 5_000_000)
-    for _ in 0..<turns { await Task.yield() }
+func finish<T: Sendable>(_ task: Task<T, Never>, done: Flag, clock: ManualScheduler, _ work: String) async -> T {
+    guard !ClockDriver.active else { return await task.value }
+    if await !eventually({ done.value }) {
+        Issue.record("\(work) was still waiting on the clock after the test had moved it. The clock is moved on until it ends.")
+        var moves = 0
+        while !done.value {
+            guard let due = clock.nextDue, moves < 1_000 else {
+                preconditionFailure("\(work) waits on nothing the test can move, and would hold the run.")
+            }
+            clock.advance(by: max(0, due.timeIntervalSince(clock.now)))
+            moves += 1
+            await settle()
+        }
+    }
+    return await task.value
+}
+
+/// Runs work with the clock left to the caller, and says when it is done.
+@MainActor
+func driven<T: Sendable>(_ work: @escaping @MainActor () async -> T) -> (task: Task<T, Never>, done: Flag) {
+    let done = Flag()
+    let task = Task { @MainActor in
+        let value = await ClockDriver.$active.withValue(true) { await work() }
+        done.value = true
+        return value
+    }
+    return (task, done)
 }
 
 extension Result {
@@ -107,6 +203,7 @@ final class FakeController: DisplayController, @unchecked Sendable {
     private var _dropWrites = 0
     private var _silentReads = 0
     private var _beforeRead: (@Sendable () async -> Void)?
+    private var _beforeDetect: (@Sendable () async -> Void)?
 
     /// The next writes reach the device and are lost, as the LG SDQHD loses the last writes
     /// of a burst while it is busy.
@@ -119,6 +216,12 @@ final class FakeController: DisplayController, @unchecked Sendable {
     var beforeRead: (@Sendable () async -> Void)? {
         get { lock.withLock { _beforeRead } }
         set { lock.withLock { _beforeRead = newValue } }
+    }
+
+    /// Runs before every check of the whole display, for a check that takes long.
+    var beforeDetect: (@Sendable () async -> Void)? {
+        get { lock.withLock { _beforeDetect } }
+        set { lock.withLock { _beforeDetect = newValue } }
     }
 
     /// Called for every write that reaches the device, to check the order of things.
@@ -202,7 +305,10 @@ final class FakeController: DisplayController, @unchecked Sendable {
     }
 
     func detect() async -> ControllerDetection {
-        lock.withLock {
+        OffMainCalls.shared.begin()
+        defer { OffMainCalls.shared.end() }
+        if let hook = beforeDetect { await hook() }
+        return lock.withLock {
             let answered = _capabilities.filter { !_unanswered.contains($0.key) }
             return ControllerDetection(
                 outcome: _outcome,
@@ -219,6 +325,8 @@ final class FakeController: DisplayController, @unchecked Sendable {
     func clearReads() { lock.withLock { _reads.removeAll() } }
 
     func read(_ control: ControlID, access: ControlAccess) async -> Result<RawReading, ControlFailure> {
+        OffMainCalls.shared.begin()
+        defer { OffMainCalls.shared.end() }
         if let hook = beforeRead { await hook() }
         return lock.withLock {
             _reads.append(control)
@@ -233,7 +341,9 @@ final class FakeController: DisplayController, @unchecked Sendable {
     }
 
     func write(_ control: ControlID, raw: Double, access: ControlAccess) async -> RawWriteOutcome {
-        lock.withLock {
+        OffMainCalls.shared.begin()
+        defer { OffMainCalls.shared.end() }
+        return lock.withLock {
             if _failWrites { return .failed(_failure) }
             _onWrite?(control)
             _writes.append((control, raw, access))
@@ -247,6 +357,8 @@ final class FakeController: DisplayController, @unchecked Sendable {
     }
 
     func invalidate() async {
+        OffMainCalls.shared.begin()
+        defer { OffMainCalls.shared.end() }
         lock.withLock { _invalidated = true }
     }
 
@@ -266,7 +378,9 @@ final class FakeController: DisplayController, @unchecked Sendable {
     var choiceQueries: Int { lock.withLock { _choiceQueries } }
 
     func reportedChoices(for control: ControlID) async -> [Int]? {
-        lock.withLock {
+        OffMainCalls.shared.begin()
+        defer { OffMainCalls.shared.end() }
+        return lock.withLock {
             _choiceQueries += 1
             return control == .input ? _reportedInputs : nil
         }
@@ -524,16 +638,17 @@ final class Rig {
 
     func idle() async {
         await settle()
-        await coordinator.waitForDetection()
+        let (detection, done) = driven { [coordinator] in await coordinator.waitForDetection() }
+        await finish(detection, done: done, clock: scheduler, "Detection")
         await settle()
     }
 
     /// Runs work that waits for reconfiguration to settle, moving the clock so it can.
     func whileSettling<T: Sendable>(_ work: @escaping @MainActor () async -> T) async -> T {
-        let task = Task { @MainActor in await work() }
+        let (task, done) = driven(work)
         await settle()
         scheduler.advance(by: settings.document.reconfigurationSettleDelay + 0.01)
-        return await task.value
+        return await finish(task, done: done, clock: scheduler, "Work waiting for the displays to settle")
     }
 
     func tag(_ id: SystemDisplayID) -> DisplayTag {

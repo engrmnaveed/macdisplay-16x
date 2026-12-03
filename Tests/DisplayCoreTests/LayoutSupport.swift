@@ -205,18 +205,13 @@ final class LayoutRig {
     /// Lets every reconfiguration that a piece of work causes settle, however many there
     /// are, and stops moving the clock as soon as the work is done.
     func settling<T: Sendable>(_ work: @escaping @MainActor () async -> T) async -> T {
-        let done = Flag()
-        let task = Task { @MainActor in
-            let value = await work()
-            done.value = true
-            return value
-        }
+        let (task, done) = driven(work)
         for _ in 0..<40 {
             await settle()
             if done.value { break }
             rig.scheduler.advance(by: rig.sequencer.isReconfiguring ? rig.settings.document.reconfigurationSettleDelay + 0.01 : 0.5)
         }
-        let value = await task.value
+        let value = await finish(task, done: done, clock: rig.scheduler, "Work the test lets settle")
         await rig.idle()
         return value
     }
