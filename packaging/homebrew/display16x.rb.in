@@ -21,26 +21,6 @@ cask "display16x" do
   uninstall quit: "com.16xbrains.macdisplay16x"
 
   zap trash: "~/Library/Application Support/com.16xbrains.macdisplay16x"
-@begin certificate@
-
-  caveats <<~EOS
-    Display 16X is signed with the project's own certificate and is not
-    notarized by Apple, so macOS blocks the first launch. To allow it once:
-      1. Open Display 16X and click Done in the warning.
-         Don't click Move to Trash, which deletes the app.
-      2. Open System Settings > Privacy & Security.
-      3. Under Security, click Open Anyway next to the Display 16X message.
-      4. Enter your password or use Touch ID, then click Open Anyway.
-
-    Open Anyway appears only after a launch attempt, for about an hour.
-    Or remove the quarantine attribute yourself:
-      xattr -dr com.apple.quarantine "#{appdir}/Display 16X.app"
-
-    The brightness and volume keys need Accessibility permission, granted
-    once from the app's panel. The signature stays the same from release to
-    release, so brew upgrade keeps both this approval and that permission.
-  EOS
-@end@
 @begin adhoc@
 
   caveats <<~EOS

@@ -4,7 +4,6 @@
 #
 #   scripts/package-macos.sh
 #   DISPLAY16X_SIGN_IDENTITY="My Code Signing Certificate" scripts/package-macos.sh
-#   DISPLAY16X_SIGN_IDENTITY="…" DISPLAY16X_SIGN_KEYCHAIN=path/to/file.keychain-db scripts/package-macos.sh
 #   DISPLAY16X_HARDENED_RUNTIME=1 scripts/package-macos.sh
 #
 # The app is a menu bar item with no Dock icon (LSUIElement). The command line tool is
@@ -105,18 +104,13 @@ PLIST
 # changes with every build, so the grant has to be given again after each rebuild. With
 # DISPLAY16X_SIGN_IDENTITY set to the name of a code signing certificate in the keychain
 # (a self-signed one is enough for development), the signature stays the same and so does
-# the grant.
+# the grant. A release is never signed here: scripts/sign-release signs GitHub's build of it
+# with the Developer ID.
 #
-# DISPLAY16X_SIGN_KEYCHAIN names a keychain file to take the identity from, so a
-# certificate can live outside the login keychain and the search list.
-#
-# DISPLAY16X_HARDENED_RUNTIME=1 signs with the hardened runtime, as notarization does, to
-# check a build under it. scripts/notarize-macos.sh adds it on its own.
+# DISPLAY16X_HARDENED_RUNTIME=1 signs with the hardened runtime, as a release is signed, to
+# check a build under it.
 IDENTITY="${DISPLAY16X_SIGN_IDENTITY:--}"
 SIGN_OPTIONS=(--force --sign "$IDENTITY")
-if [[ -n "${DISPLAY16X_SIGN_KEYCHAIN:-}" ]]; then
-    SIGN_OPTIONS+=(--keychain "$DISPLAY16X_SIGN_KEYCHAIN")
-fi
 if [[ "${DISPLAY16X_HARDENED_RUNTIME:-}" == 1 ]]; then
     SIGN_OPTIONS+=(--options runtime)
 fi
@@ -128,7 +122,8 @@ cp "$APP/Contents/MacOS/display16x" dist/display16x
 if [[ "$IDENTITY" == "-" ]]; then
     echo "Signed ad hoc. Accessibility has to be granted again for this build."
 else
-    echo "Signed with: $IDENTITY"
+    # The certificate's name can hold a person's name and a team, so it is not printed.
+    echo "Signed with the identity in DISPLAY16X_SIGN_IDENTITY."
 fi
 if [[ "${DISPLAY16X_HARDENED_RUNTIME:-}" == 1 ]]; then
     echo "With the hardened runtime."

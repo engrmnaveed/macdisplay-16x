@@ -1,0 +1,11 @@
+# File names, one per line, as git would list them.
+release/Certificates.p12                    expect: file-name
+keys/AuthKey_EXAMPLE001.p8                  expect: file-name
+Display16X.provisionprofile                 expect: file-name
+signing/developer.cer                       expect: file-name
+CertificateSigningRequest.certSigningRequest  expect: file-name
+build.keychain-db                           expect: file-name
+packaging/signing.local                     expect: file-name
+packaging/signing.local.example
+docs/certificates.md
+scripts/check-signing-material

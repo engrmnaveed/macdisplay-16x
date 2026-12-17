@@ -1,0 +1,244 @@
+#!/bin/zsh
+# Fails when signing material is in a tracked file, or in the message of a commit not yet on
+# origin/main. It names the place, never the value. Run it before every push; CI runs it too.
+#
+#   scripts/check-signing-material
+#
+# What it looks for, by the name each report gives:
+#
+#   file-name   a tracked file named like signing material: a certificate or key (.p12, .pfx,
+#               .cer, .p8), a provisioning profile, a certificate signing request, a keychain,
+#               or the local settings file packaging/signing.local
+#   pem         a certificate or private key in PEM form, in any tracked file, binary or not
+#   profile     a provisioning profile's lists of devices, certificates or teams
+#   team-id     a Team ID (ten capital letters and digits) where one is written: after
+#               TeamIdentifier, TEAM_ID, team-id, teamID, DEVELOPMENT_TEAM or subject.OU, in the
+#               brackets of a certificate's name ("Developer ID Application: Name (...)"), or
+#               before ".com." and the like at the start of an identifier. Made-up values for
+#               documents and tests start with EXAMPLE, such as EXAMPLE001, and are accepted
+#   local-team  the Team ID set in packaging/signing.local, if that file exists, anywhere at all
+#   ignore      packaging/signing.local is tracked, or git does not ignore it, or git ignores
+#               the committed example next to it
+#
+# It checks itself first on the made-up files in scripts/fixtures/signing-material, and scans
+# nothing unless it reports exactly the lines marked "expect: RULE" there. Those files hold
+# only the made-up team ZZFAKE0000; in that folder, on a marked line, that value is accepted.
+#
+# What it cannot see: a key in a binary format under another name, a Team ID written where none
+# of the places above stands, and a person's name or address. Review covers those.
+#
+# Exit status: 0 when nothing is found, 1 when something is (one line each), 2 when it could
+# not run.
+set -euo pipefail
+
+ROOT="${0:A:h:h}"
+cd "$ROOT"
+
+FIXTURES="scripts/fixtures/signing-material"
+FAKE_TEAM="ZZFAKE0000"
+LOCAL="packaging/signing.local"
+EXAMPLE="packaging/signing.local.example"
+
+PEM_RE='-----BEGIN [A-Z0-9 ]*(CERTIFICATE|PRIVATE KEY)[A-Z ]*-----'
+PROFILE_RE='<key>(Provisioned''Devices|Developer''Certificates|Team''Identifier)</key>'
+# Each place a Team ID is written, and how to pick the ID out of what matched.
+TEAM_RES=(
+    '(TeamIdentifier|TEAM_ID|team-id|teamID|DEVELOPMENT_TEAM|subject\.OU)(</key>[[:space:]]*(<array>[[:space:]]*)?<string>|[^A-Za-z0-9]{0,8})[A-Z0-9]{10}([^A-Za-z0-9]|$)'
+    '(Developer ID (Application|Installer)|Apple Development|Apple Distribution|Mac Developer|Mac App Distribution)[[:space:]]*:[^()]{0,120}\([A-Z0-9]{10}\)'
+    '(^|[^A-Za-z0-9])[A-Z0-9]{10}\.(com|group|org|net|io)\.'
+)
+TEAM_PICKS=(
+    '([A-Z0-9]{10})[^A-Za-z0-9]?$'
+    '\(([A-Z0-9]{10})\)$'
+    '([A-Z0-9]{10})\.(com|group|org|net|io)\.$'
+)
+
+typeset -A MESSAGES=(
+    file-name  "a file of this kind is signing material and is never committed"
+    pem        "holds a certificate or private key"
+    profile    "holds a provisioning profile's list of devices, certificates or teams"
+    team-id    "holds what looks like a Team ID where one is written; write a placeholder such as <your Team ID>, or a made-up EXAMPLE001"
+    local-team "holds the Team ID set in $LOCAL (the value is not shown)"
+)
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/display16x-material.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+# Is this a name signing material goes by?
+material_name() {
+    local name="${${1:t}:l}"
+    [[ "$name" == *.(p12|pfx|cer|p8|mobileprovision|provisionprofile|certsigningrequest) ||
+        "$name" == *.keychain* || "$1" == "$LOCAL" || "$1" == */signing.local ]]
+}
+
+# Runs one pattern over what is being scanned and prints "place:line:match" lines. MODE is
+# tracked (every tracked file), fixtures (the self-test's files) or messages (commit messages
+# written to files in $work/messages).
+matches() {
+    local pattern="$1"
+    case "$MODE" in
+        tracked) git grep -n -a -o -E -e "$pattern" || true ;;
+        fixtures) grep -n -a -o -E -H -e "$pattern" "$FIXTURES"/*.txt || true ;;
+        messages) (cd "$work/messages" && files=(*(N)) && (( ${#files} )) && grep -n -a -o -E -H -e "$pattern" -- "${files[@]}") || true ;;
+    esac
+}
+
+# Every finding of the content rules, as "rule|place|line|team" lines, team empty where the
+# rule finds none.
+findings() {
+    local entry place rest line text i team
+    for entry in "${(@f)$(matches "$PEM_RE")}"; do
+        [[ -n "$entry" ]] || continue
+        place="${entry%%:*}"; rest="${entry#*:}"; line="${rest%%:*}"
+        print -r -- "pem|$place|$line|"
+    done
+    for entry in "${(@f)$(matches "$PROFILE_RE")}"; do
+        [[ -n "$entry" ]] || continue
+        place="${entry%%:*}"; rest="${entry#*:}"; line="${rest%%:*}"
+        print -r -- "profile|$place|$line|"
+    done
+    for i in {1..${#TEAM_RES}}; do
+        for entry in "${(@f)$(matches "$TEAM_RES[$i]")}"; do
+            [[ -n "$entry" ]] || continue
+            place="${entry%%:*}"; rest="${entry#*:}"; line="${rest%%:*}"; text="${rest#*:}"
+            [[ "$text" =~ "$TEAM_PICKS[$i]" ]] || continue
+            team="$match[1]"
+            [[ "$team" == EXAMPLE* ]] && continue
+            print -r -- "team-id|$place|$line|$team"
+        done
+    done
+}
+
+# The rules a fixture line says it must be reported under, as "place|line|rule" lines.
+markers() {
+    local entry place rest line rule
+    for entry in "${(@f)$(grep -n -H -o -E 'expect: [a-z -]+' "$FIXTURES"/*.txt || true)}"; do
+        [[ -n "$entry" ]] || continue
+        place="${entry%%:*}"; rest="${entry#*:}"; line="${rest%%:*}"
+        for rule in ${=${rest#*expect: }}; do
+            print -r -- "$place|$line|$rule"
+        done
+    done
+}
+
+self_test() {
+    local problems=0 found expected entry name rule
+    [[ -d "$FIXTURES" ]] || { print -r -- "self-test: $FIXTURES is missing"; return 1; }
+    MODE=fixtures
+    found="$(findings | awk -F'|' '{ print $2 "|" $3 "|" $1 }' | LC_ALL=C sort -u)"
+    # The name rule, on each line of names.txt that is not a comment.
+    for entry in "${(@f)$(grep -n -v -E '^(#|$)' "$FIXTURES/names.txt")}"; do
+        name="${${entry#*:}%%[[:space:]]*}"
+        material_name "$name" && found+=$'\n'"$FIXTURES/names.txt|${entry%%:*}|file-name"
+    done
+    found="$(print -r -- "$found" | grep -v '^$' | LC_ALL=C sort -u)"
+    expected="$(markers | LC_ALL=C sort -u)"
+    if [[ "$found" != "$expected" ]]; then
+        print -r -- "self-test: what was found differs from what the fixtures mark:"
+        diff <(print -r -- "$expected") <(print -r -- "$found") | grep '^[<>]' | sed -e 's/^</  marked, not found:/' -e 's/^>/  found, not marked:/'
+        problems=1
+    fi
+    # A fixture may hold no Team ID but the made-up one.
+    if findings | awk -F'|' -v fake="$FAKE_TEAM" '$1 == "team-id" && $4 != fake { bad = 1 } END { exit !bad }'; then
+        print -r -- "self-test: a fixture holds a Team ID other than the made-up one"
+        problems=1
+    fi
+    # The local file's Team ID is read from its one key, and from nothing else.
+    local team="${FAKE_TEAM}"
+    [[ "$(local_team "DISPLAY16X_TEAM_ID=$team")" == "$team" ]] || { print -r -- "self-test: the local Team ID is not read"; problems=1; }
+    [[ "$(local_team "DISPLAY16X_TEAM_ID=\"$team\"  ")" == "$team" ]] || { print -r -- "self-test: a quoted local Team ID is not read"; problems=1; }
+    [[ -z "$(local_team "# DISPLAY16X_TEAM_ID=$team")" ]] || { print -r -- "self-test: a comment is read as the local Team ID"; problems=1; }
+    [[ -z "$(local_team "DISPLAY16X_TEAM_ID=")" ]] || { print -r -- "self-test: an empty local Team ID is read as one"; problems=1; }
+    return $problems
+}
+
+# The Team ID a local settings file's text sets, or nothing.
+local_team() {
+    local line value=""
+    for line in "${(@f)1}"; do
+        if [[ "$line" =~ '^[[:space:]]*DISPLAY16X_TEAM_ID[[:space:]]*=[[:space:]]*"?([A-Z0-9]{10})"?[[:space:]]*$' ]]; then
+            value="$match[1]"
+        fi
+    done
+    print -rn -- "$value"
+}
+
+if ! self_test; then
+    print -r -- "The check's self-test failed, so nothing was scanned."
+    exit 1
+fi
+
+report=()
+MARKED="$(markers)"
+# A finding in the fixtures is accepted on a line marked with its rule, holding no Team ID but
+# the made-up one. Anything else there is reported like anywhere else.
+excused() {
+    local rule="$1" place="$2" line="$3" team="$4"
+    [[ "$place" == "$FIXTURES/"* ]] || return 1
+    grep -qxF -- "$place|$line|$rule" <<< "$MARKED" || return 1
+    [[ -z "$team" || "$team" == "$FAKE_TEAM" ]]
+}
+
+tracked=("${(@f)$(git ls-files)}")
+for place in "${tracked[@]}"; do
+    material_name "$place" && [[ "$place" != "$FIXTURES/"* ]] && report+=("$place: file-name: $MESSAGES[file-name]")
+done
+
+MODE=tracked
+for entry in "${(@f)$(findings)}"; do
+    [[ -n "$entry" ]] || continue
+    IFS='|' read -r rule place line team <<< "$entry"
+    excused "$rule" "$place" "$line" "$team" && continue
+    report+=("$place:$line: $rule: $MESSAGES[$rule]")
+done
+
+# The commits about to be pushed: those not on origin/main, or the last one without it.
+mkdir -p "$work/messages"
+if git rev-parse -q --verify refs/remotes/origin/main > /dev/null; then
+    commits=("${(@f)$(git rev-list origin/main..HEAD)}")
+else
+    commits=("$(git rev-parse HEAD)")
+fi
+count=0
+for commit in "${commits[@]}"; do
+    [[ -n "$commit" ]] || continue
+    git log -1 --format=%B "$commit" > "$work/messages/${commit[1,12]}"
+    count=$(( count + 1 ))
+done
+MODE=messages
+for entry in "${(@f)$(findings)}"; do
+    [[ -n "$entry" ]] || continue
+    IFS='|' read -r rule place line team <<< "$entry"
+    report+=("commit $place (message line $line): $rule: $MESSAGES[$rule]")
+done
+
+# The Team ID of whoever signs here, wherever it stands.
+if [[ -f "$LOCAL" ]]; then
+    team="$(local_team "$(<"$LOCAL")")"
+    if [[ -n "$team" ]]; then
+        for entry in "${(@f)$(git grep -n -a -F -e "$team" 2>/dev/null | cut -d: -f1,2 || true)}"; do
+            [[ -n "$entry" ]] && report+=("$entry: local-team: $MESSAGES[local-team]")
+        done
+        for entry in "${(@f)$( (cd "$work/messages" && files=(*(N)) && (( ${#files} )) && grep -n -a -F -H -e "$team" -- "${files[@]}" | cut -d: -f1,2) || true)}"; do
+            [[ -n "$entry" ]] && report+=("commit ${entry%%:*} (message line ${entry#*:}): local-team: $MESSAGES[local-team]")
+        done
+    else
+        print -r -- "note: $LOCAL sets no Team ID, so other files are not searched for it."
+    fi
+fi
+
+if git ls-files --error-unmatch -- "$LOCAL" > /dev/null 2>&1; then
+    report+=("$LOCAL: ignore: the file is tracked; your signing settings are never committed")
+fi
+git check-ignore -q --no-index -- "$LOCAL" ||
+    report+=("$LOCAL: ignore: git does not ignore this file; restore its line in .gitignore")
+if git check-ignore -q --no-index -- "$EXAMPLE"; then
+    report+=("$EXAMPLE: ignore: git ignores the committed example; narrow the pattern in .gitignore")
+fi
+
+if (( ${#report} > 0 )); then
+    print -r -- "Signing material: ${#report} problem(s):"
+    print -rl -- "${report[@]}"
+    exit 1
+fi
+print -r -- "Signing material: none in ${#tracked} tracked files and $count commit message(s)."

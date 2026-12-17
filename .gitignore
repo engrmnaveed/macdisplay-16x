@@ -5,3 +5,6 @@
 .DS_Store
 .idea
 /renders/
+# The signing settings of whoever holds the Developer ID: packaging/signing.local.example
+# says what goes in it. Never committed.
+/packaging/signing.local

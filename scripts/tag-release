@@ -67,7 +67,8 @@ print "Tagged $tag at $short, where '$check' passed."
 if [[ "$push" == --push ]]; then
     git push origin "refs/tags/$tag"
     print "Pushed. The Release workflow runs now: https://github.com/$repo/actions/workflows/release.yml"
-    print "It waits for a reviewer before Publish, as docs/release.md describes."
+    print "When its build job has finished, run scripts/sign-release release $version on the Mac that"
+    print "holds the Developer ID, then approve Publish, as docs/release.md describes."
 else
     print "Push it to start the Release workflow:
   git push origin $tag"
