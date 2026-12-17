@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <!-- Every surface goes through one command engine; every automatic write passes one gate. Sources (sources.md): engine, gate; the surfaces as README.md "What it does" names them.
+       Drawn for macOS's own SVG renderer (sips): attributes only, fonts by full name. Content stays above y 860. -->
+  <rect width="1920" height="1080" fill="#0E1726"/>
+
+  <!-- Surfaces -->
+  <g font-family="Avenir Next Demi Bold" font-size="25" fill="#EAF1F8">
+    <rect x="140" y="120" width="440" height="74" rx="37" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
+    <text x="360" y="166" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="25" fill="#EAF1F8">Menu bar panel</text>
+    <rect x="140" y="220" width="440" height="74" rx="37" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
+    <text x="360" y="266" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="25" fill="#EAF1F8">Brightness and volume keys</text>
+    <rect x="140" y="320" width="440" height="74" rx="37" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
+    <text x="360" y="366" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="25" fill="#EAF1F8">Global shortcuts</text>
+    <rect x="140" y="420" width="440" height="74" rx="37" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
+    <text x="360" y="466" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="25" fill="#EAF1F8">display16x command line</text>
+    <rect x="140" y="520" width="440" height="74" rx="37" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
+    <text x="360" y="566" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="25" fill="#EAF1F8">display16x:// links</text>
+  </g>
+
+  <!-- Converge on one command -->
+  <g stroke="#3A4E6C" stroke-width="2.5" fill="none">
+    <path d="M580,157 C640,157 640,357 690,357"/>
+    <path d="M580,257 C640,257 640,357 690,357"/>
+    <path d="M580,357 H690"/>
+    <path d="M580,457 C640,457 640,357 690,357"/>
+    <path d="M580,557 C640,557 640,357 690,357"/>
+  </g>
+  <rect x="690" y="322" width="190" height="70" rx="35" fill="#0E1726" stroke="#4DF2CF" stroke-width="3"/>
+  <text x="785" y="366" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="25" fill="#4DF2CF">a command</text>
+
+  <path d="M880,357 H948" stroke="#4DF2CF" stroke-width="3" fill="none"/>
+  <path d="M946,348 L962,357 L946,366 Z" fill="#4DF2CF"/>
+
+  <!-- The engine -->
+  <rect x="962" y="262" width="420" height="190" rx="24" fill="#16253A" stroke="#4DF2CF" stroke-width="3"/>
+  <text x="1172" y="348" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="36" fill="#EAF1F8">One command engine</text>
+  <text x="1172" y="390" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">nothing calls a controller directly</text>
+
+  <path d="M1382,357 H1458" stroke="#3A4E6C" stroke-width="2.5" fill="none"/>
+  <path d="M1456,348 L1472,357 L1456,366 Z" fill="#3A4E6C"/>
+
+  <!-- Controllers -->
+  <rect x="1472" y="150" width="330" height="420" rx="24" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
+  <text x="1637" y="210" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="30" fill="#EAF1F8">What it changes</text>
+  <text x="1637" y="272" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">brightness, contrast</text>
+  <text x="1637" y="302" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">and volume</text>
+  <text x="1637" y="356" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">text size and modes</text>
+  <text x="1637" y="410" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">rotation</text>
+  <text x="1637" y="464" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">arrangement</text>
+  <text x="1637" y="518" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">HDR and color</text>
+
+  <!-- Automatic writes pass one gate -->
+  <rect x="140" y="680" width="440" height="110" rx="24" fill="#16253A" stroke="#2A3B55" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="360" y="728" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="25" fill="#EAF1F8">Automatic writes</text>
+  <text x="360" y="762" text-anchor="middle" font-family="Avenir Next Medium" font-size="21" fill="#8FA3BC">after wake · reconnect · protection</text>
+  <path d="M580,735 H948" stroke="#3A4E6C" stroke-width="2.5" fill="none"/>
+  <path d="M946,726 L962,735 L946,744 Z" fill="#3A4E6C"/>
+  <rect x="962" y="680" width="420" height="110" rx="24" fill="#16253A" stroke="#F2B84D" stroke-width="3"/>
+  <text x="1172" y="728" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="30" fill="#EAF1F8">One automation gate</text>
+  <text x="1172" y="764" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#F2B84D">kept closed in safe mode</text>
+  <path d="M1382,735 H1637 V586" stroke="#3A4E6C" stroke-width="2.5" fill="none"/>
+  <path d="M1628,588 L1637,572 L1646,588 Z" fill="#3A4E6C"/>
+</svg>
