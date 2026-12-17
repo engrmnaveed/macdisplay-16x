@@ -1,0 +1,36 @@
+# Display 16X: the short cut of the guide video. Vertical, under a minute, for YouTube Shorts.
+# Make it:  scripts/video/make-video docs/video/guide/guide-short.video
+
+size 1080x1920
+look dark
+brand Display 16X
+voice none
+captions burn
+thumbnail panel-home 22 285 340 280 | Your monitor's brightness, *in the menu bar*
+pronounce HiDPI = high D P I
+
+show panel-home
+focus 22 285 340 280
+head Your monitor's brightness, *in the menu bar*
+say Your external monitor's real brightness, right in your Mac's menu bar.
+
+play brightness-drag 16
+focus 22 285 340 280
+head Drag it, and the *monitor* follows
+say Drag the bar, and the monitor's own backlight follows.
+
+play brightness-keys 3
+focus 0 -30 328 156
+head Your keys *work on it*
+say Your Mac's brightness and volume keys reach the monitor under the pointer.
+
+show panel-home panel-keep-revert
+focus 22 60 340 300
+head Every text size, *with an undo*
+say Pick any text size the monitor can show, even the HiDPI sizes macOS hides.
+say If you don't keep it, it goes back by itself.
+
+title Display *16X* | Free and open source, for Macs with Apple silicon.
+code brew install --cask engrmnaveed/tap/display16x
+say Display 16X. Free and open source. The link is in the description.
+hold 5

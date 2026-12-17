@@ -1,0 +1,63 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Display16XApp
+@testable import DisplayCore
+
+/// Surfaces in motion, for videos: one picture for each step of a change a user makes, drawn
+/// from the sample desk the way the render harness draws a still. `DISPLAY16X_MOTION_DIR`
+/// names the folder; without it this does nothing. A motion is a run of pictures named
+/// `NAME-000-LOOK.png` and on, listed in the folder's index.json under the group `NAME`.
+/// `scripts/video/make-video` plays them in order.
+@MainActor
+@Suite(.timeLimit(.minutes(10))) struct MotionHarness {
+    @Test func motions() async throws {
+        guard let path = ProcessInfo.processInfo.environment["DISPLAY16X_MOTION_DIR"], !path.isEmpty else { return }
+        let session = try RenderSession(directory: URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true))
+        try await MotionCatalog.brightnessDrag(session)
+        try MotionCatalog.brightnessKeys(session)
+        try session.writeIndex()
+        #expect(!session.entries.isEmpty)
+    }
+}
+
+@MainActor
+enum MotionCatalog {
+    /// The LG's brightness bar dragged down, then up, then let go. Values are sent while the
+    /// bar moves; the last picture is after the value was read back.
+    static func brightnessDrag(_ session: RenderSession) async throws {
+        let desk = try await SurfaceCatalog.livedIn()
+        let lg = desk.tag(SampleDesk.lgID)
+        let model = PanelModel(context: desk.context)
+        let layoutModel = LayoutPanelModel(context: desk.context, hotKeys: nil)
+        let values = stride(from: 66, through: 36, by: -2).map { $0 } + stride(from: 38, through: 84, by: 2).map { $0 }
+        for (index, percent) in values.enumerated() {
+            let last = index == values.count - 1
+            model.setBrightness(Double(percent) / 100, tag: lg, final: last)
+            await desk.settle()
+            if last { await desk.idle() }
+            model.rebuild()
+            try session.shoot(frame("brightness-drag", index), group: "brightness-drag", title: "Brightness dragged to \(percent)%", dumpAccessibility: false) {
+                PanelView(model: model, layoutModel: layoutModel, maxHeight: 900, start: .home, openSettings: {}, quit: {})
+            }
+        }
+        model.close()
+        layoutModel.close()
+    }
+
+    /// The brightness key pressed four times: the indicator climbs one of its sixteen steps
+    /// each time.
+    static func brightnessKeys(_ session: RenderSession) throws {
+        let tag = DisplayTag(2)
+        for step in 0...4 {
+            let value = Double(8 + step) / 16
+            try session.shoot(frame("brightness-keys", step), group: "brightness-keys", title: "Brightness key, step \(step)", chrome: .overlay, dumpAccessibility: false) {
+                IndicatorView(payload: IndicatorPayload(tag: tag, control: .brightness, value: value), name: "LG SDQHD")
+            }
+        }
+    }
+
+    static func frame(_ name: String, _ index: Int) -> String {
+        name + "-" + String(format: "%03d", index)
+    }
+}
