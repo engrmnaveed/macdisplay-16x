@@ -1,0 +1,168 @@
+# Display 16X: the guide video. 16:9, at most five minutes.
+# Make it:  scripts/video/make-video docs/video/guide/guide.video
+# The format is in scripts/video/README.md. Pictures are renders of the app by id;
+# rectangles are in points of the render. Every fact here is from README.md and docs/guide/.
+
+size 1920x1080
+look dark
+brand Display 16X
+voice none
+captions burn
+thumbnail panel-home | Your monitors, *in the menu bar*
+pronounce DDC/CI = D D C, C I
+pronounce display16x = display sixteen X
+pronounce HiDPI = high D P I
+
+chapter Display 16X
+title Display *16X* | Your external monitors, controlled from the menu bar.
+say Display 16X puts your external monitors in your Mac's menu bar.
+say It's free and open source, made by 16X Brains.
+
+show panel-home
+head One card for *each display*
+say Click its icon in the menu bar to open the panel.
+say Your scenes sit along the top, then one card for each display, with Arrange and Settings at the bottom.
+
+chapter Install
+card
+head Install with *Homebrew*
+code brew install --cask engrmnaveed/tap/display16x
+line For Macs with Apple silicon, macOS 14 or later.
+note To confirm against 0.5.4
+say Install it with Homebrew. The command is in the description.
+say It needs a Mac with Apple silicon and macOS 14 or later.
+
+show menu-bar-normal
+focus 71 -28 200 80
+head It lives in the *menu bar*
+note To confirm against 0.5.4
+say Open Display 16X from Applications. It opens like any other app, and its icon appears in the menu bar.
+
+show panel-first-run
+focus 22 25 340 215
+head One permission, *once*
+note To confirm against 0.5.4
+say The first time, the panel asks for one permission, Accessibility, so your keyboard's brightness and volume keys can reach your monitors.
+say Click Open Accessibility Settings and switch on Display 16X. You do this once.
+
+chapter Brightness and volume
+play brightness-drag 16
+focus 22 285 340 280
+head The monitor's *own* brightness
+say Drag a bar to change the monitor's own backlight, the one its buttons control. The app talks to the monitor over DDC/CI.
+say The percentage sits inside the bar, and the bubble above estimates how bright that is, in nits.
+
+show detail-full
+focus 22 360 340 150
+head Read back, *not guessed*
+say After a drag, the app reads the value back from the monitor, and sends it again if the monitor missed it. The display's page says what it read.
+
+show panel-home panel-muted
+focus 22 420 340 140
+head Volume and *mute*
+say Volume and mute work the same way, on monitors that accept them.
+say Need it darker than the monitor goes? Software dimming, in Settings, takes it lower.
+
+show panel-kept-value panel-volume-ignored
+focus 22 20 340 330
+head When a monitor *says no*
+say Some monitors ignore a control. If one keeps its old value, you get a calm note.
+say The second time, the control steps aside, and the card says why.
+
+chapter Keys
+play brightness-keys 3
+focus -30 -90 388 276
+head Your keys reach *the monitor*
+say Your Mac's brightness and volume keys now reach the monitor under the pointer, and a small indicator shows the level.
+say Hold Shift and Option for finer steps.
+
+chapter Text size
+show panel-home
+focus 22 395 340 90
+head Every text size *it can show*
+say The row of letters is text size. Larger text on the left, more space on the right, including the HiDPI sizes macOS hides.
+
+show panel-keep-revert window-keep-mode
+head Keep it, or it *goes back*
+say Pick a size, and the app asks: Keep, or Revert. If you don't answer, it goes back by itself after 15 seconds.
+
+chapter A display's page
+show detail-full
+focus 22 20 340 420
+focus 22 540 340 420
+head Everything about *one display*
+say The sliders button on a card opens that display's own page.
+say Refresh rate, rotation and contrast, where its brightness comes from, its brightness in nits, and its place on the desk.
+
+chapter Arrange
+show arrange arrange-pending
+focus 22 20 340 400
+head Your desk, *drawn to scale*
+say Arrange draws your desk to scale. Drag a display to move it, and the app asks Keep or Revert.
+
+show arrange-mirrored arrange-disconnected
+focus 22 20 340 320
+head Mirror, or *switch one off*
+say Choose the main display, mirror one onto another, or turn a monitor off without unplugging it.
+
+chapter Scenes and shortcuts
+show panel-home
+focus 22 26 340 120
+head Save it as a *scene*
+say Save the sizes, rotation and arrangement as a scene, and bring them back with one click.
+
+show settings-shortcuts
+head Shortcuts and *links*
+say Any command can have a keyboard shortcut. And display16x links let the Shortcuts app and other apps do the same.
+
+chapter HDR, color and more sizes
+show detail-color-on
+focus 15 885 354 420
+head HDR and *color*
+say Switch HDR on and off, choose color profiles with a fallback and one for HDR, and keep Night Shift out of HDR.
+
+show detail-scaling-waiting
+focus 15 885 354 300
+head More *sizes*
+say More sizes adds sizes macOS doesn't offer, screens that exist only in the Mac, and HiDPI for a panel that has none.
+
+show window-preview-install
+head Every byte, *before it writes*
+say It shows every byte before it writes, and writes only with your administrator password.
+say Both stay off until you switch them on, in Settings, Advanced.
+
+chapter Skins
+show skin-studio-panel skin-system-panel skin-graphite-panel skin-ember-panel skin-orchid-panel skin-moss-panel
+head Make it *yours*
+say Pick one of six skins, or make your own from two colors. Each one stays readable in light, dark and Increase Contrast.
+
+chapter Command line
+card
+head Scriptable from *Terminal*
+code display16x set brightness 60% --tag 1
+code display16x step volume -1 --tag 2
+code display16x set resolution 2560x1440 --tag 1 --try
+code display16x preset apply Desk
+say Everything in the panel also works from Terminal, with the display16x command.
+say And display16x probe gives a read-only report of what each monitor answers.
+
+chapter Safe by design
+card
+head Idle means *idle*
+line No timers and no polling while you're not using it.
+line Changes to your displays can be undone.
+line No account, no telemetry. Your settings are one file.
+say When you're not using it, it does nothing. No timers, no polling.
+say Changes to your displays can be undone. There's no account and no telemetry, and your settings are one file.
+
+show panel-safe-mode
+focus 22 20 340 300
+head Safe mode, *one key away*
+say And if something goes wrong, hold Shift while it starts, for safe mode.
+
+chapter Get it
+title Display *16X* | Free and open source, by 16X Brains.
+code brew install --cask engrmnaveed/tap/display16x
+line github.com/engrmnaveed/macdisplay-16x
+say Get Display 16X with Homebrew, or from its page on GitHub. The links are in the description.
+hold 12

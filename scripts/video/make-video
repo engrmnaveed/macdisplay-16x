@@ -1,0 +1,66 @@
+#!/bin/zsh
+# Makes a video of the app from a scene list. Every picture of the app is drawn by the render
+# harness from made-up monitors; nothing is recorded from a screen and no display is touched.
+#
+#   scripts/video/make-video SCENES [--fresh] [--storyboard] [--still S,S] [--from S] [--until S]
+#
+#   SCENES         a scene list, such as docs/video/guide/guide.video (format: scripts/video/README.md)
+#   --fresh        draw the app again first; needed after the interface changes
+#   --storyboard   write the storyboard, script, captions, description and thumbnail, not the video
+#   --from S       start the video at S seconds, for a quick look
+#   --until S      stop the video after S seconds
+#   --still S,S    write the frames at these seconds as PNGs, and no video
+#
+# Everything goes to renders/video/NAME/, which git ignores. The renders of the app are kept
+# in renders/video/app/ and drawn only when missing or with --fresh.
+# Needs ffmpeg; say and afconvert come with macOS.
+set -euo pipefail
+cd "${0:A:h:h:h}"
+
+fail() {
+    print -u2 "make-video: $1"
+    exit 1
+}
+
+[[ $# -ge 1 ]] || fail "name a scene list, such as docs/video/guide/guide.video"
+scenes="${1:A}"
+shift
+[[ -f "$scenes" ]] || fail "no scene list at $scenes"
+fresh=0
+args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --fresh) fresh=1 ;;
+        --storyboard) args+=(--storyboard) ;;
+        --from) args+=(--from "$2"); shift ;;
+        --until) args+=(--until "$2"); shift ;;
+        --still) args+=(--still "$2"); shift ;;
+        *) fail "unknown option $1" ;;
+    esac
+    shift
+done
+command -v ffmpeg >/dev/null || fail "ffmpeg is missing"
+
+name="${scenes:t:r}"
+app="$PWD/renders/video/app"
+out="$PWD/renders/video/$name"
+
+# The app's surfaces and motions, three pixels a point, with nothing behind them.
+if [[ $fresh -eq 1 || ! -f "$app/surfaces/index.json" || ! -f "$app/motion/index.json" ]]; then
+    rm -rf "$app"
+    mkdir -p "$app"
+    print "Drawing the app into $app"
+    DISPLAY16X_RENDER_DIR="$app" DISPLAY16X_MOTION_DIR="$app/motion" DISPLAY16X_RENDER_SCALE=3 DISPLAY16X_RENDER_BACKDROP=clear \
+        swift test --filter 'RenderHarness|MotionHarness' >"$PWD/renders/video/app.log" 2>&1 \
+        || fail "the render harness failed; see renders/video/app.log"
+fi
+
+# The tool is built again when its source changes.
+tool="$PWD/renders/video/.tool/video"
+if [[ ! -x "$tool" || scripts/video/video.swift -nt "$tool" ]]; then
+    mkdir -p "${tool:h}"
+    swiftc -O scripts/video/video.swift -o "$tool" || fail "the video tool did not build"
+fi
+
+"$tool" "$scenes" --app "$app" --out "$out" --icon "$PWD/docs/assets/icon.png" "${args[@]}"
+print "Outputs in $out"

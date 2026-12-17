@@ -1,0 +1,10 @@
+TITLE
+Your monitor's brightness, in the Mac menu bar
+
+DESCRIPTION
+Display 16X changes your external monitor's own brightness from the menu bar, and makes your Mac's brightness and volume keys work on it. Free and open source, for Macs with Apple silicon.
+
+brew install --cask engrmnaveed/tap/display16x
+https://github.com/engrmnaveed/macdisplay-16x
+
+#mac #macos #monitor

@@ -430,6 +430,6 @@ struct MenuBarStrip<Icon: View>: View {
         .foregroundStyle(scheme == .dark ? Color.white : Color.black.opacity(0.85))
         .padding(.horizontal, 14)
         .frame(width: 360, height: 24)
-        .background(Backdrop())
+        .background(Backdrop(always: true))
     }
 }

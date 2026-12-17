@@ -1,0 +1,1078 @@
+// The video maker behind scripts/video/make-video. It reads a scene list, voices or times
+// each line of narration, lays renders of the app out on frames, and writes the video, its
+// captions, its description with chapter times, a thumbnail and a storyboard. Every picture
+// of the app comes from the render harness; this only places, scales and fades them, and
+// draws words and the background around them.
+//
+//   video SCENES --app DIR --out DIR [--icon PNG] [--storyboard] [--still S,S…] [--from SECONDS] [--until SECONDS]
+//
+// The scene list's format is described in scripts/video/README.md.
+import AppKit
+import AVFoundation
+import CryptoKit
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+// MARK: Small helpers
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data(("make-video: " + message + "\n").utf8))
+    exit(1)
+}
+
+func warn(_ message: String) {
+    FileHandle.standardError.write(Data(("make-video: " + message + "\n").utf8))
+}
+
+func smooth(_ x: Double) -> Double {
+    let t = min(max(x, 0), 1)
+    return t * t * (3 - 2 * t)
+}
+
+func lerp(_ a: CGRect, _ b: CGRect, _ t: Double) -> CGRect {
+    let t = CGFloat(t)
+    return CGRect(x: a.minX + (b.minX - a.minX) * t, y: a.minY + (b.minY - a.minY) * t,
+                  width: a.width + (b.width - a.width) * t, height: a.height + (b.height - a.height) * t)
+}
+
+func clock(_ seconds: Double, fraction: Bool = false) -> String {
+    let whole = Int(seconds)
+    if fraction {
+        let ms = Int(((seconds - Double(whole)) * 1000).rounded())
+        return String(format: "%02d:%02d:%02d,%03d", whole / 3600, (whole / 60) % 60, whole % 60, min(ms, 999))
+    }
+    return String(format: "%d:%02d", whole / 60, whole % 60)
+}
+
+func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
+    NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+}
+
+func loadImage(_ path: String) -> CGImage {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { fail("cannot read \(path)") }
+    return image
+}
+
+func savePNG(_ image: CGImage, _ path: String) {
+    guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+        fail("cannot write \(path)")
+    }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { fail("cannot write \(path)") }
+}
+
+@discardableResult
+func run(_ tool: String, _ arguments: [String]) -> Int32 {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = [tool] + arguments
+    do { try process.run() } catch { fail("cannot run \(tool): \(error)") }
+    process.waitUntilExit()
+    return process.terminationStatus
+}
+
+/// A canvas with its origin at the top left, for words and pictures alike.
+final class Canvas {
+    let context: CGContext
+    let size: CGSize
+
+    init(_ size: CGSize) {
+        self.size = size
+        guard let context = CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: Int(size.width) * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        ) else { fail("cannot make a canvas of \(size)") }
+        context.translateBy(x: 0, y: size.height)
+        context.scaleBy(x: 1, y: -1)
+        context.interpolationQuality = .high
+        self.context = context
+    }
+
+    func image() -> CGImage { context.makeImage()! }
+
+    func draw(_ image: CGImage, in rect: CGRect, alpha: CGFloat = 1) {
+        context.saveGState()
+        context.setAlpha(alpha)
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: CGRect(origin: .zero, size: rect.size))
+        context.restoreGState()
+    }
+
+    func words(_ text: NSAttributedString, in rect: CGRect) {
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        text.draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading])
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    func fill(_ rect: CGRect, _ fill: NSColor, radius: CGFloat = 0) {
+        context.setFillColor(fill.cgColor)
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.fillPath()
+    }
+}
+
+func measure(_ text: NSAttributedString, width: CGFloat) -> CGSize {
+    let box = text.boundingRect(with: CGSize(width: width, height: 10_000), options: [.usesLineFragmentOrigin, .usesFontLeading])
+    return CGSize(width: ceil(box.width), height: ceil(box.height))
+}
+
+func styled(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor, mono: Bool = false,
+            align: NSTextAlignment = .left, kern: CGFloat = 0, lineHeight: CGFloat = 1.12, accent: NSColor? = nil) -> NSAttributedString {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = align
+    paragraph.lineHeightMultiple = lineHeight
+    let font = mono ? NSFont.monospacedSystemFont(ofSize: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
+    let result = NSMutableAttributedString()
+    // *Words between stars* take the accent color.
+    for (index, part) in text.components(separatedBy: "*").enumerated() {
+        let tint = (index % 2 == 1 && accent != nil) ? accent! : color
+        result.append(NSAttributedString(string: part, attributes: [.font: font, .foregroundColor: tint, .paragraphStyle: paragraph, .kern: kern]))
+    }
+    return result
+}
+
+// MARK: The scene list
+
+struct Scene {
+    var line: Int
+    var kind = "show"            // title, show, play, card
+    var title = ""
+    var subtitle = ""
+    var pictures: [String] = []
+    var motion = ""
+    var fps = 24.0
+    var focus: [CGRect] = []
+    var code: [String] = []
+    var head = ""
+    var lines: [String] = []
+    var chapter = ""             // the chapter this scene starts, if any
+    var kicker = ""              // the chapter it belongs to
+    var cues: [String] = []
+    var hold = 0.0
+    var note = ""
+    var start = 0.0
+    var duration = 0.0
+    var cueTimes: [(start: Double, length: Double)] = []
+    var motionStart = 0.0
+}
+
+struct Video {
+    var name = ""
+    var size = CGSize(width: 1920, height: 1080)
+    var look = "dark"
+    var fps = 30.0
+    var voice = "none"           // none, say, files
+    var voiceName = ""
+    var voiceRate = 180
+    var voiceFolder = ""
+    var captions = "burn"        // burn, file
+    var brand = ""
+    var pronounce: [(String, String)] = []
+    var thumbnail: (picture: String, focus: CGRect?, text: String)?
+    var thumbnailBackground = ""
+    var scenes: [Scene] = []
+    var directory = URL(fileURLWithPath: ".")
+
+    var vertical: Bool { size.height > size.width }
+}
+
+func parse(_ url: URL) -> Video {
+    guard let text = try? String(contentsOf: url, encoding: .utf8) else { fail("cannot read \(url.path)") }
+    var video = Video()
+    video.name = url.deletingPathExtension().lastPathComponent
+    video.directory = url.deletingLastPathComponent()
+    var scene: Scene?
+    var pendingChapter = ""
+    var kicker = ""
+    func close() {
+        if let done = scene { video.scenes.append(done) }
+        scene = nil
+    }
+    func numbers(_ words: [Substring], _ line: Int) -> CGRect {
+        let values = words.compactMap { Double($0) }
+        guard values.count == 4 else { fail("line \(line): a rectangle is X Y WIDTH HEIGHT, in points") }
+        return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
+    }
+    for (offset, raw) in text.components(separatedBy: .newlines).enumerated() {
+        let number = offset + 1
+        var line = raw.trimmingCharacters(in: .whitespaces)
+        if line.hasPrefix("#") || line.isEmpty { continue }
+        if let hash = line.range(of: "  #") { line = String(line[..<hash.lowerBound]).trimmingCharacters(in: .whitespaces) }
+        let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+        let key = parts[0]
+        let rest = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+        let words = rest.split(separator: " ")
+        func needScene() -> Scene {
+            guard let current = scene else { fail("line \(number): '\(key)' needs a scene before it (title, show, play or card)") }
+            return current
+        }
+        switch key {
+        case "size":
+            let sides = rest.split(separator: "x").compactMap { Double($0) }
+            guard sides.count == 2 else { fail("line \(number): size is WIDTHxHEIGHT") }
+            video.size = CGSize(width: sides[0], height: sides[1])
+        case "look":
+            guard ["light", "dark"].contains(rest) else { fail("line \(number): look is light or dark") }
+            video.look = rest
+        case "fps":
+            video.fps = Double(rest) ?? 30
+        case "voice":
+            let kind = words.first.map(String.init) ?? "none"
+            video.voice = kind
+            switch kind {
+            case "say":
+                // voice say NAME [RATE]; a name may have spaces, the rate is a number at the end.
+                var name = Array(words.dropFirst())
+                if let last = name.last, let rate = Int(last) { video.voiceRate = rate; name.removeLast() }
+                video.voiceName = name.joined(separator: " ")
+            case "files":
+                video.voiceFolder = words.dropFirst().joined(separator: " ")
+            case "none":
+                break
+            default:
+                fail("line \(number): voice is none, say NAME [RATE], or files FOLDER")
+            }
+        case "captions":
+            guard ["burn", "file"].contains(rest) else { fail("line \(number): captions is burn or file") }
+            video.captions = rest
+        case "brand":
+            video.brand = rest
+        case "pronounce":
+            let pair = rest.components(separatedBy: " = ")
+            guard pair.count == 2 else { fail("line \(number): pronounce WRITTEN = SPOKEN") }
+            video.pronounce.append((pair[0], pair[1]))
+        case "thumbnail":
+            let halves = rest.components(separatedBy: " | ")
+            guard halves.count == 2 else { fail("line \(number): thumbnail PICTURE [X Y W H] | TEXT") }
+            let head = halves[0].split(separator: " ")
+            video.thumbnail = (String(head[0]), head.count == 5 ? numbers(Array(head.dropFirst()), number) : nil, halves[1])
+        case "thumbnail-background":
+            video.thumbnailBackground = rest
+        case "chapter":
+            close()
+            pendingChapter = rest
+            kicker = rest
+        case "title", "show", "play", "card":
+            close()
+            var next = Scene(line: number, kind: key, chapter: pendingChapter, kicker: kicker)
+            pendingChapter = ""
+            switch key {
+            case "title":
+                let halves = rest.components(separatedBy: " | ")
+                next.title = halves[0]
+                next.subtitle = halves.count > 1 ? halves[1] : ""
+            case "show":
+                next.pictures = words.map(String.init)
+                guard !next.pictures.isEmpty else { fail("line \(number): show needs a picture") }
+            case "play":
+                guard let first = words.first else { fail("line \(number): play needs a motion") }
+                next.motion = String(first)
+                if words.count > 1, let fps = Double(words[1]) { next.fps = fps }
+            default:
+                break
+            }
+            scene = next
+        case "focus":
+            var current = needScene()
+            current.focus.append(numbers(words, number))
+            scene = current
+        case "code":
+            var current = needScene()
+            current.code.append(rest)
+            scene = current
+        case "head":
+            var current = needScene()
+            current.head = rest
+            scene = current
+        case "line":
+            var current = needScene()
+            current.lines.append(rest)
+            scene = current
+        case "say":
+            var current = needScene()
+            current.cues.append(rest)
+            scene = current
+        case "hold":
+            var current = needScene()
+            current.hold = Double(rest) ?? 0
+            scene = current
+        case "note":
+            var current = needScene()
+            current.note = rest
+            scene = current
+        default:
+            fail("line \(number): unknown word '\(key)'")
+        }
+    }
+    close()
+    if video.scenes.isEmpty { fail("\(url.path) has no scenes") }
+    return video
+}
+
+// MARK: Renders of the app
+
+struct Entry: Decodable {
+    var id: String
+    var group: String
+    var width: Double
+    var files: [String: String]
+}
+
+final class Renders {
+    let folders: [URL]
+    var entries: [String: (entry: Entry, folder: URL)] = [:]
+    var groups: [String: [String]] = [:]
+    var cache: [String: CGImage] = [:]
+    let look: String
+
+    init(app: URL, look: String) {
+        self.look = look
+        folders = [app.appendingPathComponent("surfaces"), app.appendingPathComponent("motion")]
+        for folder in folders {
+            let index = folder.appendingPathComponent("index.json")
+            guard let data = try? Data(contentsOf: index) else { continue }
+            guard let list = try? JSONDecoder().decode([Entry].self, from: data) else { fail("cannot read \(index.path)") }
+            for entry in list {
+                entries[entry.id] = (entry, folder)
+                groups[entry.group, default: []].append(entry.id)
+            }
+        }
+        if entries.isEmpty { fail("no renders in \(app.path). Run make-video with --fresh") }
+    }
+
+    /// A picture by id, in the video's look, or in another with ID@light or ID@dark.
+    func picture(_ name: String) -> (image: CGImage, scale: CGFloat) {
+        let parts = name.split(separator: "@").map(String.init)
+        let id = parts[0]
+        let wanted = parts.count > 1 ? parts[1] : look
+        guard let found = entries[id] else { fail("no render named \(id)") }
+        guard let file = found.entry.files[wanted] else { fail("\(id) has no \(wanted) picture") }
+        let path = found.folder.appendingPathComponent(file).path
+        let image = cache[path] ?? loadImage(path)
+        cache[path] = image
+        return (image, CGFloat(image.width) / CGFloat(found.entry.width))
+    }
+
+    func motion(_ name: String) -> [String] {
+        guard let frames = groups[name], !frames.isEmpty else { fail("no motion named \(name)") }
+        return frames.sorted()
+    }
+
+    func check(_ video: Video) {
+        for scene in video.scenes {
+            for name in scene.pictures { _ = picture(name) }
+            if !scene.motion.isEmpty { _ = motion(scene.motion) }
+        }
+        if let thumbnail = video.thumbnail { _ = picture(thumbnail.picture) }
+    }
+}
+
+// MARK: Narration and timing
+
+let lead = 0.5, gap = 0.35, tail = 0.8, fade = 0.4
+
+final class Voice {
+    let video: Video
+    let folder: URL
+    var clips: [URL?] = []
+
+    init(_ video: Video, out: URL) {
+        self.video = video
+        folder = out.appendingPathComponent("voice")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    func spoken(_ text: String) -> String {
+        var result = text.replacingOccurrences(of: "*", with: "")
+        for (written, said) in video.pronounce { result = result.replacingOccurrences(of: written, with: said) }
+        return result
+    }
+
+    /// The narration for cue NUMBER, as a 48 kHz mono WAV, or nil to time it for reading.
+    func clip(_ text: String, number: Int) -> URL? {
+        switch video.voice {
+        case "say":
+            let line = spoken(text)
+            let key = SHA256.hash(data: Data("\(video.voiceName)|\(video.voiceRate)|\(line)".utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+            let wav = folder.appendingPathComponent("\(key).wav")
+            if FileManager.default.fileExists(atPath: wav.path) { return wav }
+            let words = folder.appendingPathComponent("\(key).txt")
+            let aiff = folder.appendingPathComponent("\(key).aiff")
+            try? Data(line.utf8).write(to: words)
+            guard run("say", ["-v", video.voiceName, "-r", String(video.voiceRate), "-f", words.path, "-o", aiff.path]) == 0 else {
+                fail("say could not use the voice \(video.voiceName). `say -v '?'` lists the voices")
+            }
+            convert(aiff, to: wav)
+            try? FileManager.default.removeItem(at: aiff)
+            try? FileManager.default.removeItem(at: words)
+            return wav
+        case "files":
+            let base = URL(fileURLWithPath: video.voiceFolder)
+            for ext in ["wav", "m4a", "aiff", "mp3", "caf"] {
+                let file = base.appendingPathComponent(String(format: "%02d.", number) + ext)
+                guard FileManager.default.fileExists(atPath: file.path) else { continue }
+                let wav = folder.appendingPathComponent(String(format: "recorded-%02d.wav", number))
+                convert(file, to: wav)
+                return wav
+            }
+            warn(String(format: "no recording %02d in %@; timed for reading instead", number, base.path))
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    func convert(_ input: URL, to output: URL) {
+        guard run("afconvert", ["-f", "WAVE", "-d", "LEF32@48000", "-c", "1", input.path, output.path]) == 0 else {
+            fail("afconvert could not read \(input.path)")
+        }
+    }
+
+    static func length(_ url: URL) -> Double {
+        guard let file = try? AVAudioFile(forReading: url) else { fail("cannot read \(url.path)") }
+        return Double(file.length) / file.fileFormat.sampleRate
+    }
+
+    /// Reading time for captions alone: about 150 words a minute, never under 1.6 seconds.
+    static func reading(_ text: String) -> Double {
+        max(1.6, Double(text.split(separator: " ").count) / 2.5 + 0.3)
+    }
+}
+
+func time(_ video: inout Video, voice: Voice, renders: Renders) {
+    var clock = 0.0
+    var number = 0
+    for index in video.scenes.indices {
+        var scene = video.scenes[index]
+        scene.start = clock
+        var at = lead
+        if !scene.motion.isEmpty {
+            scene.motionStart = lead
+        }
+        for cue in scene.cues {
+            number += 1
+            let clip = voice.clip(cue, number: number)
+            voice.clips.append(clip)
+            let length = clip.map(Voice.length) ?? Voice.reading(cue)
+            scene.cueTimes.append((clock + at, length))
+            at += length + gap
+        }
+        var length = scene.cues.isEmpty ? lead + tail : at - gap + tail
+        if !scene.motion.isEmpty {
+            let frames = Double(renders.motion(scene.motion).count)
+            length = max(length, scene.motionStart + frames / scene.fps + tail + 0.6)
+        }
+        scene.duration = max(length, scene.hold, 2.0)
+        clock += scene.duration
+        video.scenes[index] = scene
+    }
+}
+
+func writeVoice(_ video: Video, voice: Voice, to url: URL, until: Double) {
+    let rate = 48_000.0
+    let total = Int(until * rate)
+    var samples = [Float](repeating: 0, count: total)
+    var number = 0
+    for scene in video.scenes {
+        for (start, _) in scene.cueTimes {
+            defer { number += 1 }
+            guard let clip = voice.clips[number], let file = try? AVAudioFile(forReading: clip, commonFormat: .pcmFormatFloat32, interleaved: false),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)) else { continue }
+            try? file.read(into: buffer)
+            guard let channel = buffer.floatChannelData?[0] else { continue }
+            let offset = Int(start * rate)
+            for i in 0..<Int(buffer.frameLength) where offset + i < total { samples[offset + i] += channel[i] }
+        }
+    }
+    let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
+    guard let file = try? AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false),
+          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(max(total, 1))) else { fail("cannot write \(url.path)") }
+    buffer.frameLength = AVAudioFrameCount(total)
+    samples.withUnsafeBufferPointer { source in
+        buffer.floatChannelData![0].update(from: source.baseAddress!, count: total)
+    }
+    do { try file.write(from: buffer) } catch { fail("cannot write \(url.path): \(error)") }
+}
+
+// MARK: Captions
+
+struct Caption {
+    var start: Double
+    var end: Double
+    var text: String
+}
+
+/// Each cue split into pieces short enough for two lines, of about equal length, broken after
+/// a sentence, or a comma, where one is near. Each piece is timed by its share of letters.
+func captions(_ video: Video) -> [Caption] {
+    let limit = video.vertical ? 64 : 92
+    var result: [Caption] = []
+    for scene in video.scenes {
+        for (cue, timing) in zip(scene.cues, scene.cueTimes) {
+            let words = cue.replacingOccurrences(of: "*", with: "").split(separator: " ").map(String.init)
+            let length = words.joined(separator: " ").count
+            let count = max(1, Int((Double(length) / Double(limit)).rounded(.up)))
+            var pieces: [String] = []
+            var from = 0
+            for piece in 1..<count {
+                // The word boundary nearest the ideal place, a stop or comma winning within 18 letters.
+                let ideal = length * piece / count
+                var best = from + 1, bestScore = Int.max, at = 0
+                for index in 0..<words.count {
+                    at += words[index].count + 1
+                    guard index >= from, index < words.count - 1 else { continue }
+                    var score = abs(at - ideal)
+                    if let last = words[index].last { score -= ".:?!".contains(last) ? 26 : ",;".contains(last) ? 14 : 0 }
+                    if score < bestScore { bestScore = score; best = index + 1 }
+                }
+                pieces.append(words[from..<best].joined(separator: " "))
+                from = best
+            }
+            pieces.append(words[from...].joined(separator: " "))
+            let letters = Double(pieces.reduce(0) { $0 + $1.count })
+            var start = timing.start
+            for piece in pieces where !piece.isEmpty {
+                let share = timing.length * Double(piece.count) / letters
+                result.append(Caption(start: start, end: start + share, text: piece))
+                start += share
+            }
+        }
+    }
+    return result
+}
+
+func writeSubtitles(_ list: [Caption], to url: URL) {
+    var text = ""
+    for (index, caption) in list.enumerated() {
+        text += "\(index + 1)\n\(clock(caption.start, fraction: true)) --> \(clock(caption.end, fraction: true))\n\(caption.text)\n\n"
+    }
+    try? Data(text.utf8).write(to: url)
+}
+
+// MARK: Drawing
+
+struct Palette {
+    var top: NSColor, bottom: NSColor, glow: NSColor
+    var text: NSColor, secondary: NSColor, accent: NSColor
+    var codeBack: NSColor, codeText: NSColor, captionBack: NSColor, captionText: NSColor, note: NSColor
+
+    static func of(_ look: String) -> Palette {
+        look == "light"
+            ? Palette(top: color(0xF4F7FB), bottom: color(0xDCE5EF), glow: color(0x4DF2CF, 0.22),
+                      text: color(0x0F1B2B), secondary: color(0x4A5A70), accent: color(0x0A8F7E),
+                      codeBack: color(0x16253A), codeText: color(0xE6F2FF), captionBack: color(0x0F1B2B, 0.82), captionText: color(0xFFFFFF), note: color(0xF2B84D))
+            : Palette(top: color(0x0B1320), bottom: color(0x16253A), glow: color(0x4DF2CF, 0.13),
+                      text: color(0xF4F7FB), secondary: color(0xA9B6C8), accent: color(0x4DF2CF),
+                      codeBack: color(0x060C16, 0.85), codeText: color(0xCFE9FF), captionBack: color(0x000000, 0.62), captionText: color(0xFFFFFF), note: color(0xF2B84D))
+    }
+}
+
+/// Where things go on a frame of this size.
+struct Layout {
+    let size: CGSize
+    let vertical: Bool
+    let captionBand: CGFloat
+
+    init(_ video: Video) {
+        size = video.size
+        vertical = video.vertical
+        captionBand = video.captions == "burn" ? (vertical ? 0 : 150) : 0
+    }
+
+    var unit: CGFloat { min(size.width, size.height) / 1080 }
+    /// Words, beside the picture or above it.
+    var column: CGRect {
+        vertical
+            ? CGRect(x: 80 * unit, y: 200 * unit, width: size.width - 160 * unit, height: 330 * unit)
+            : CGRect(x: 120 * unit, y: 0, width: 640 * unit, height: size.height - captionBand)
+    }
+    /// The picture's focus fills this.
+    var picture: CGRect {
+        vertical
+            ? CGRect(x: 60 * unit, y: 560 * unit, width: size.width - 120 * unit, height: 780 * unit)
+            : CGRect(x: 860 * unit, y: 70 * unit, width: size.width - 940 * unit, height: size.height - 140 * unit - captionBand)
+    }
+    /// Pictures are seen through this, with soft edges toward the words.
+    var window: CGRect {
+        vertical
+            ? CGRect(x: 0, y: 470 * unit, width: size.width, height: 960 * unit)
+            : CGRect(x: 800 * unit, y: 0, width: size.width - 800 * unit, height: size.height)
+    }
+    var caption: CGRect {
+        vertical
+            ? CGRect(x: 70 * unit, y: 1430 * unit, width: size.width - 200 * unit, height: 190 * unit)
+            : CGRect(x: 160 * unit, y: size.height - captionBand + 6 * unit, width: size.width - 320 * unit, height: captionBand - 40 * unit)
+    }
+}
+
+final class Painter {
+    let video: Video
+    let renders: Renders
+    let layout: Layout
+    let palette: Palette
+    let icon: CGImage?
+    var background: CGImage!
+    var windowMask: CGImage!
+    var statics: [Int: CGImage] = [:]
+    var captionImages: [String: (CGImage, CGRect)] = [:]
+
+    init(_ video: Video, renders: Renders, icon: CGImage?) {
+        self.video = video
+        self.renders = renders
+        layout = Layout(video)
+        palette = Palette.of(video.look)
+        self.icon = icon
+        background = makeBackground(video.size, glowAt: CGPoint(x: layout.picture.midX, y: layout.picture.midY))
+        windowMask = makeMask()
+    }
+
+    func makeBackground(_ size: CGSize, glowAt point: CGPoint) -> CGImage {
+        let canvas = Canvas(size)
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let linear = CGGradient(colorsSpace: space, colors: [palette.top.cgColor, palette.bottom.cgColor] as CFArray, locations: [0, 1])!
+        canvas.context.drawLinearGradient(linear, start: .zero, end: CGPoint(x: size.width * 0.3, y: size.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        let glow = CGGradient(colorsSpace: space, colors: [palette.glow.cgColor, palette.glow.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1])!
+        canvas.context.drawRadialGradient(glow, startCenter: point, startRadius: 0, endCenter: point, endRadius: max(size.width, size.height) * 0.5, options: [])
+        return canvas.image()
+    }
+
+    /// White where pictures show, fading to black at the edges that face the words.
+    func makeMask() -> CGImage {
+        let size = video.size
+        let gray = CGColorSpaceCreateDeviceGray()
+        let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        context.translateBy(x: 0, y: size.height)
+        context.scaleBy(x: 1, y: -1)
+        let window = layout.window
+        let soft = 90 * layout.unit
+        let gradient = CGGradient(colorsSpace: gray, colors: [CGColor(gray: 0, alpha: 1), CGColor(gray: 1, alpha: 1)] as CFArray, locations: [0, 1])!
+        context.saveGState()
+        context.clip(to: window)
+        if layout.vertical {
+            context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: window.minY), end: CGPoint(x: 0, y: window.minY + soft), options: [.drawsAfterEndLocation])
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            let bottom = CGRect(x: 0, y: window.maxY - soft, width: size.width, height: soft)
+            context.clip(to: bottom)
+            context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: window.maxY), end: CGPoint(x: 0, y: window.maxY - soft), options: [])
+        } else {
+            context.drawLinearGradient(gradient, start: CGPoint(x: window.minX, y: 0), end: CGPoint(x: window.minX + soft, y: 0), options: [.drawsAfterEndLocation])
+        }
+        context.restoreGState()
+        // CGContext.clip(to:mask:) reads the mask with the origin at the bottom left.
+        let image = context.makeImage()!
+        let flipped = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        flipped.translateBy(x: 0, y: size.height)
+        flipped.scaleBy(x: 1, y: -1)
+        flipped.draw(image, in: CGRect(origin: .zero, size: size))
+        return flipped.makeImage()!
+    }
+
+    // MARK: What does not move in a scene
+
+    func staticLayer(_ index: Int) -> CGImage {
+        if let done = statics[index] { return done }
+        let scene = video.scenes[index]
+        let canvas = Canvas(video.size)
+        canvas.draw(background, in: CGRect(origin: .zero, size: video.size))
+        let unit = layout.unit
+        if scene.kind == "title" {
+            drawTitle(scene, canvas)
+        } else {
+            drawBrand(canvas)
+            drawColumn(scene, canvas, centered: scene.kind == "card")
+        }
+        if !scene.note.isEmpty {
+            let text = styled(scene.note.uppercased(), size: 22 * unit, weight: .bold, color: color(0x1A1200), kern: 1.2)
+            let box = measure(text, width: 900 * unit)
+            let rect = CGRect(x: video.size.width - box.width - 70 * unit, y: 36 * unit, width: box.width + 32 * unit, height: box.height + 16 * unit)
+            canvas.fill(rect, palette.note, radius: rect.height / 2)
+            canvas.words(text, in: rect.insetBy(dx: 16 * unit, dy: 8 * unit))
+        }
+        let image = canvas.image()
+        statics[index] = image
+        return image
+    }
+
+    func drawBrand(_ canvas: Canvas) {
+        guard !video.brand.isEmpty else { return }
+        let unit = layout.unit
+        var x = (layout.vertical ? 80 : 120) * unit
+        let y = (layout.vertical ? 110 : 56) * unit
+        if let icon {
+            canvas.draw(icon, in: CGRect(x: x, y: y, width: 44 * unit, height: 44 * unit))
+            x += 58 * unit
+        }
+        var words = video.brand.split(separator: " ").map(String.init)
+        let last = words.popLast() ?? ""
+        let text = styled(words.joined(separator: " ") + " *\(last)*", size: 26 * unit, weight: .semibold, color: palette.text, accent: palette.accent)
+        let box = measure(text, width: 600 * unit)
+        canvas.words(text, in: CGRect(x: x, y: y + (44 * unit - box.height) / 2, width: 600 * unit, height: box.height))
+    }
+
+    func drawTitle(_ scene: Scene, _ canvas: Canvas) {
+        let unit = layout.unit
+        let width = video.size.width - 240 * unit
+        var blocks: [(NSAttributedString, CGFloat)] = []
+        let title = styled(scene.title, size: (layout.vertical ? 104 : 96) * unit, weight: .bold, color: palette.text, align: .center, accent: palette.accent)
+        blocks.append((title, 18 * unit))
+        if !scene.subtitle.isEmpty {
+            blocks.append((styled(scene.subtitle, size: (layout.vertical ? 46 : 40) * unit, weight: .medium, color: palette.secondary, align: .center, lineHeight: 1.2, accent: palette.accent), 34 * unit))
+        }
+        for line in scene.lines {
+            blocks.append((styled(line, size: 34 * unit, weight: .medium, color: palette.secondary, align: .center, accent: palette.accent), 14 * unit))
+        }
+        let iconSide = (icon == nil ? 0 : 168) * unit
+        let codeHeight = codeBlockHeight(scene.code, width: width)
+        var height = iconSide + (icon == nil ? 0 : 40 * unit) + codeHeight
+        for (text, space) in blocks { height += measure(text, width: width).height + space }
+        var y = (video.size.height - height) / 2 - (layout.vertical ? 60 * unit : 0)
+        if let icon {
+            canvas.draw(icon, in: CGRect(x: (video.size.width - iconSide) / 2, y: y, width: iconSide, height: iconSide))
+            y += iconSide + 40 * unit
+        }
+        for (text, space) in blocks {
+            let box = measure(text, width: width)
+            canvas.words(text, in: CGRect(x: 120 * unit, y: y, width: width, height: box.height))
+            y += box.height + space
+        }
+        drawCode(scene.code, canvas, at: CGPoint(x: video.size.width / 2, y: y), width: width, centered: true)
+    }
+
+    func drawColumn(_ scene: Scene, _ canvas: Canvas, centered: Bool) {
+        let unit = layout.unit
+        let column = centered ? CGRect(x: 160 * unit, y: 0, width: video.size.width - 320 * unit, height: video.size.height - layout.captionBand) : layout.column
+        let align: NSTextAlignment = (layout.vertical || centered) ? .center : .left
+        var blocks: [(NSAttributedString, CGFloat)] = []
+        if !scene.kicker.isEmpty {
+            blocks.append((styled(scene.kicker.uppercased(), size: 24 * unit, weight: .bold, color: palette.accent, align: align, kern: 2.4), 18 * unit))
+        }
+        if !scene.head.isEmpty {
+            blocks.append((styled(scene.head, size: (layout.vertical ? 68 : 62) * unit, weight: .bold, color: palette.text, align: align, lineHeight: 1.05, accent: palette.accent), 30 * unit))
+        }
+        for line in scene.lines {
+            blocks.append((styled(line, size: (layout.vertical ? 40 : 34) * unit, weight: .medium, color: palette.secondary, align: align, lineHeight: 1.15, accent: palette.accent), 16 * unit))
+        }
+        let codeWidth = column.width
+        var height = codeBlockHeight(scene.code, width: codeWidth)
+        for (text, space) in blocks { height += measure(text, width: column.width).height + space }
+        var y = layout.vertical && !centered ? column.minY : column.minY + (column.height - height) / 2
+        for (text, space) in blocks {
+            let box = measure(text, width: column.width)
+            canvas.words(text, in: CGRect(x: column.minX, y: y, width: column.width, height: box.height))
+            y += box.height + space
+        }
+        drawCode(scene.code, canvas, at: CGPoint(x: align == .left ? column.minX : column.midX, y: y), width: codeWidth, centered: align != .left)
+    }
+
+    func codeText(_ code: [String], width: CGFloat) -> NSAttributedString {
+        let unit = layout.unit
+        // Long lines get a smaller size, so a command stays on one line.
+        let longest = CGFloat(code.map(\.count).max() ?? 1)
+        let size = min(36 * unit, (width - 64 * unit) / (longest * 0.64))
+        return styled(code.joined(separator: "\n"), size: size, weight: .medium, color: palette.codeText, mono: true, lineHeight: 1.35)
+    }
+
+    func codeBlockHeight(_ code: [String], width: CGFloat) -> CGFloat {
+        code.isEmpty ? 0 : measure(codeText(code, width: width), width: width).height + 44 * layout.unit
+    }
+
+    func drawCode(_ code: [String], _ canvas: Canvas, at point: CGPoint, width: CGFloat, centered: Bool) {
+        guard !code.isEmpty else { return }
+        let unit = layout.unit
+        let text = codeText(code, width: width)
+        let box = measure(text, width: width - 64 * unit)
+        let rect = CGRect(x: centered ? point.x - (box.width + 64 * unit) / 2 : point.x, y: point.y, width: box.width + 64 * unit, height: box.height + 44 * unit)
+        canvas.fill(rect, palette.codeBack, radius: 18 * unit)
+        canvas.words(text, in: rect.insetBy(dx: 32 * unit, dy: 22 * unit))
+    }
+
+    // MARK: What moves
+
+    func frame(_ index: Int, at local: Double, global: Double, into canvas: Canvas, captionsOn: [Caption]) {
+        let scene = video.scenes[index]
+        canvas.draw(staticLayer(index), in: CGRect(origin: .zero, size: video.size))
+        drawPicture(scene, at: local, canvas)
+        if video.captions == "burn", let caption = captionsOn.first(where: { global >= $0.start && global < $0.end }) {
+            drawCaption(caption.text, canvas)
+        }
+    }
+
+    func drawPicture(_ scene: Scene, at local: Double, _ canvas: Canvas) {
+        var layers: [(name: String, alpha: CGFloat)] = []
+        if !scene.motion.isEmpty {
+            let frames = renders.motion(scene.motion)
+            let span = Double(frames.count) / scene.fps
+            let progress = smooth((local - scene.motionStart) / span)
+            layers = [(frames[min(frames.count - 1, Int(progress * Double(frames.count - 1) + 0.5))], 1)]
+        } else if !scene.pictures.isEmpty {
+            let share = scene.duration / Double(scene.pictures.count)
+            let current = min(scene.pictures.count - 1, Int(local / share))
+            let into = local - Double(current) * share
+            if current > 0, into < 0.3 {
+                layers = [(scene.pictures[current - 1], 1), (scene.pictures[current], CGFloat(smooth(into / 0.3)))]
+            } else {
+                layers = [(scene.pictures[current], 1)]
+            }
+        }
+        guard !layers.isEmpty else { return }
+        canvas.context.saveGState()
+        canvas.context.clip(to: CGRect(origin: .zero, size: video.size), mask: windowMask)
+        for layer in layers {
+            let (image, scale) = renders.picture(layer.name)
+            let whole = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+            var focus = scene.focus.first ?? whole
+            if scene.focus.count > 1 {
+                let span = max(scene.duration - lead - tail - 0.4, 0.5)
+                focus = lerp(scene.focus[0], scene.focus[1], smooth((local - lead) / span))
+            } else {
+                // A slow push in, four percent over the scene.
+                let zoom = 1 + 0.04 * CGFloat(smooth(local / scene.duration))
+                focus = focus.insetBy(dx: focus.width * (1 - 1 / zoom) / 2, dy: focus.height * (1 - 1 / zoom) / 2)
+            }
+            let region = layout.picture
+            let fit = min(region.width / focus.width, region.height / focus.height)
+            let drawn = CGRect(x: region.midX - (focus.midX - whole.minX) * fit, y: region.midY - (focus.midY - whole.minY) * fit,
+                               width: whole.width * fit, height: whole.height * fit)
+            canvas.draw(image, in: drawn, alpha: layer.alpha)
+        }
+        canvas.context.restoreGState()
+    }
+
+    func drawCaption(_ text: String, _ canvas: Canvas) {
+        if captionImages[text] == nil {
+            let unit = layout.unit
+            let area = layout.caption
+            let words = styled(text, size: (layout.vertical ? 46 : 40) * unit, weight: .semibold, color: palette.captionText, align: .center, lineHeight: 1.15)
+            let box = measure(words, width: area.width - 56 * unit)
+            let size = CGSize(width: box.width + 56 * unit, height: box.height + 28 * unit)
+            let piece = Canvas(size)
+            piece.fill(CGRect(origin: .zero, size: size), palette.captionBack, radius: 16 * unit)
+            piece.words(words, in: CGRect(x: 28 * unit, y: 14 * unit, width: box.width, height: box.height))
+            let rect = CGRect(x: area.midX - size.width / 2, y: layout.vertical ? area.minY : area.midY - size.height / 2, width: size.width, height: size.height)
+            captionImages[text] = (piece.image(), rect)
+        }
+        let (image, rect) = captionImages[text]!
+        canvas.draw(image, in: rect)
+    }
+
+    // MARK: Thumbnail and storyboard
+
+    func thumbnail(to url: URL, backgroundPath: String?) {
+        guard let thumb = video.thumbnail else { return }
+        let size = video.vertical ? CGSize(width: 1080, height: 1920) : CGSize(width: 1280, height: 720)
+        let canvas = Canvas(size)
+        let unit = min(size.width, size.height) / 720
+        if let backgroundPath {
+            canvas.draw(loadImage(backgroundPath), in: CGRect(origin: .zero, size: size))
+        } else {
+            canvas.draw(makeBackground(size, glowAt: CGPoint(x: size.width * 0.72, y: size.height * 0.5)), in: CGRect(origin: .zero, size: size))
+        }
+        let (image, scale) = renders.picture(thumb.picture)
+        let whole = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+        let focus = thumb.focus ?? whole
+        let region = video.vertical
+            ? CGRect(x: 40 * unit, y: size.height * 0.42, width: size.width - 80 * unit, height: size.height * 0.52)
+            : CGRect(x: size.width * 0.50, y: 30 * unit, width: size.width * 0.48, height: size.height - 60 * unit)
+        let fit = min(region.width / focus.width, region.height / focus.height)
+        canvas.context.saveGState()
+        canvas.context.clip(to: video.vertical ? region : region.insetBy(dx: -40 * unit, dy: -30 * unit))
+        canvas.draw(image, in: CGRect(x: region.midX - focus.midX * fit, y: region.midY - focus.midY * fit, width: whole.width * fit, height: whole.height * fit))
+        canvas.context.restoreGState()
+        let column = video.vertical
+            ? CGRect(x: 60 * unit, y: 150 * unit, width: size.width - 120 * unit, height: size.height * 0.36)
+            : CGRect(x: 56 * unit, y: 0, width: size.width * 0.47 - 56 * unit, height: size.height)
+        let text = styled(thumb.text, size: (video.vertical ? 76 : 64) * unit, weight: .heavy, color: palette.text, align: video.vertical ? .center : .left, lineHeight: 1.0, accent: palette.accent)
+        let box = measure(text, width: column.width)
+        canvas.words(text, in: CGRect(x: column.minX, y: column.midY - box.height / 2, width: column.width, height: box.height))
+        if let icon {
+            let side = 64 * unit
+            canvas.draw(icon, in: CGRect(x: video.vertical ? (size.width - side) / 2 : column.minX, y: video.vertical ? 50 * unit : column.midY - box.height / 2 - side - 24 * unit, width: side, height: side))
+        }
+        savePNG(canvas.image(), url.path)
+    }
+
+    func storyboard(to url: URL, total: Double, voiceLabel: String) {
+        let columns = video.vertical ? 5 : 3
+        let tileWidth: CGFloat = video.vertical ? 300 : 560
+        let tileHeight = tileWidth * video.size.height / video.size.width
+        let textHeight: CGFloat = video.vertical ? 360 : 230
+        let gapSize: CGFloat = 28
+        let rows = (video.scenes.count + columns - 1) / columns
+        let size = CGSize(width: CGFloat(columns) * (tileWidth + gapSize) + gapSize, height: 120 + CGFloat(rows) * (tileHeight + textHeight + gapSize))
+        let canvas = Canvas(size)
+        canvas.fill(CGRect(origin: .zero, size: size), color(0xF5F7FA))
+        let heading = styled("\(video.name): \(video.scenes.count) scenes, \(clock(total)) · \(Int(video.size.width))×\(Int(video.size.height)) · \(voiceLabel)", size: 30, weight: .bold, color: color(0x0F1B2B))
+        canvas.words(heading, in: CGRect(x: gapSize, y: 36, width: size.width - 2 * gapSize, height: 60))
+        let frameCanvas = Canvas(video.size)
+        let list = captions(video)
+        for (index, scene) in video.scenes.enumerated() {
+            let column = index % columns, row = index / columns
+            let x = gapSize + CGFloat(column) * (tileWidth + gapSize)
+            let y = 120 + CGFloat(row) * (tileHeight + textHeight + gapSize)
+            let at = scene.motion.isEmpty ? scene.duration * 0.55 : scene.duration - tail
+            frame(index, at: at, global: scene.start + at, into: frameCanvas, captionsOn: list)
+            canvas.draw(frameCanvas.image(), in: CGRect(x: x, y: y, width: tileWidth, height: tileHeight))
+            var label = "\(index + 1)  ·  \(clock(scene.start))  ·  \(String(format: "%.1f", scene.duration)) s"
+            if !scene.chapter.isEmpty { label += "  ·  chapter: \(scene.chapter)" }
+            let lines = NSMutableAttributedString(attributedString: styled(label + "\n", size: 17, weight: .bold, color: color(0x0A8F7E)))
+            lines.append(styled(scene.cues.joined(separator: " "), size: 15, color: color(0x24344A), lineHeight: 1.15))
+            canvas.words(lines, in: CGRect(x: x, y: y + tileHeight + 10, width: tileWidth, height: textHeight - 14))
+        }
+        savePNG(canvas.image(), url.path)
+    }
+}
+
+// MARK: Writing the video
+
+func encode(_ video: Video, painter: Painter, audio: URL?, from: Double, until: Double, to url: URL) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    let w = Int(video.size.width), h = Int(video.size.height)
+    var arguments = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                     "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(w)x\(h)", "-r", String(video.fps), "-i", "-"]
+    if let audio { arguments += ["-ss", String(from), "-i", audio.path] }
+    arguments += ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+                  "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-tune", "animation",
+                  "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart"]
+    if audio != nil { arguments += ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest"] }
+    arguments.append(url.path)
+    process.arguments = arguments
+    let pipe = Pipe()
+    process.standardInput = pipe
+    do { try process.run() } catch { fail("cannot start ffmpeg: \(error)") }
+    let canvas = Canvas(video.size)
+    let previous = Canvas(video.size)
+    let list = captions(video)
+    let first = Int((from * video.fps).rounded(.down))
+    let frames = Int((until * video.fps).rounded(.up))
+    var scene = 0
+    for number in first..<frames {
+        let t = Double(number) / video.fps
+        while scene < video.scenes.count - 1, t >= video.scenes[scene + 1].start { scene += 1 }
+        let local = t - video.scenes[scene].start
+        painter.frame(scene, at: local, global: t, into: canvas, captionsOn: list)
+        if scene > 0, local < fade {
+            let before = video.scenes[scene - 1]
+            painter.frame(scene - 1, at: before.duration, global: t, into: previous, captionsOn: [])
+            let incoming = canvas.image()
+            previous.draw(incoming, in: CGRect(origin: .zero, size: video.size), alpha: CGFloat(smooth(local / fade)))
+            write(previous, to: pipe)
+        } else {
+            write(canvas, to: pipe)
+        }
+        if number % Int(video.fps * 10) == 0 { print("  \(clock(t)) of \(clock(until))") }
+    }
+    try? pipe.fileHandleForWriting.close()
+    process.waitUntilExit()
+    if process.terminationStatus != 0 { fail("ffmpeg stopped with \(process.terminationStatus)") }
+}
+
+func write(_ canvas: Canvas, to pipe: Pipe) {
+    guard let data = canvas.context.data else { return }
+    let bytes = canvas.context.bytesPerRow * canvas.context.height
+    pipe.fileHandleForWriting.write(Data(bytesNoCopy: data, count: bytes, deallocator: .none))
+}
+
+// MARK: Description and script
+
+func writeDescription(_ video: Video, total: Double, to url: URL) {
+    var chapters: [String] = []
+    var starts: [Double] = []
+    for scene in video.scenes where !scene.chapter.isEmpty {
+        chapters.append("\(clock(scene.start)) \(scene.chapter)")
+        starts.append(scene.start)
+    }
+    for (index, start) in starts.enumerated() {
+        let end = index + 1 < starts.count ? starts[index + 1] : total
+        if end - start < 10 { warn("chapter \"\(chapters[index])\" is shorter than the 10 seconds YouTube needs") }
+    }
+    if !starts.isEmpty, starts[0] > 0 { warn("the first chapter must start at 0:00 for YouTube") }
+    let template = video.directory.appendingPathComponent(video.name + ".description")
+    guard let text = try? String(contentsOf: template, encoding: .utf8) else { return warn("no \(template.lastPathComponent); no description written") }
+    let filled = text.replacingOccurrences(of: "{chapters}", with: chapters.joined(separator: "\n"))
+        .replacingOccurrences(of: "{duration}", with: clock(total))
+    try? Data(filled.utf8).write(to: url)
+}
+
+func writeScript(_ video: Video, total: Double, to url: URL) {
+    var text = "\(video.name): \(clock(total)), \(video.scenes.count) scenes\n"
+    var number = 0
+    for (index, scene) in video.scenes.enumerated() {
+        if !scene.chapter.isEmpty { text += "\n== \(scene.chapter) (\(clock(scene.start)))\n" }
+        text += "\n[\(index + 1)] \(clock(scene.start)), \(String(format: "%.1f", scene.duration)) s"
+        let shown = (scene.kind == "title" ? " · title: \(scene.title)" : (scene.head.isEmpty ? "" : " · on screen: \(scene.head)"))
+        text += shown.replacingOccurrences(of: "*", with: "")
+        if !scene.note.isEmpty { text += " · NOTE: \(scene.note)" }
+        text += "\n"
+        for cue in scene.cues {
+            number += 1
+            text += String(format: "  %02d  ", number) + cue.replacingOccurrences(of: "*", with: "") + "\n"
+        }
+    }
+    try? Data(text.utf8).write(to: url)
+}
+
+// MARK: Main
+
+var arguments = Array(CommandLine.arguments.dropFirst())
+func option(_ name: String) -> String? {
+    guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+    let value = arguments[index + 1]
+    arguments.removeSubrange(index...index + 1)
+    return value
+}
+func flag(_ name: String) -> Bool {
+    guard let index = arguments.firstIndex(of: name) else { return false }
+    arguments.remove(at: index)
+    return true
+}
+guard let appPath = option("--app"), let outPath = option("--out") else { fail("usage: video SCENES --app DIR --out DIR [--icon PNG] [--storyboard] [--still S,S…] [--from SECONDS] [--until SECONDS]") }
+let iconPath = option("--icon")
+let untilValue = option("--until").flatMap(Double.init)
+let fromValue = option("--from").flatMap(Double.init) ?? 0
+let boardOnly = flag("--storyboard")
+let stills = option("--still").map { $0.split(separator: ",").compactMap { Double($0) } } ?? []
+guard let scenesPath = arguments.first else { fail("name a scene list") }
+
+var video = parse(URL(fileURLWithPath: scenesPath))
+let out = URL(fileURLWithPath: outPath, isDirectory: true)
+try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+let renders = Renders(app: URL(fileURLWithPath: appPath, isDirectory: true), look: video.look)
+renders.check(video)
+let voice = Voice(video, out: out)
+time(&video, voice: voice, renders: renders)
+let total = video.scenes.last.map { $0.start + $0.duration } ?? 0
+let painter = Painter(video, renders: renders, icon: iconPath.map(loadImage))
+let voiceLabel = video.voice == "say" ? "voice: \(video.voiceName)" : video.voice == "files" ? "voice: recorded" : "captions only"
+let base = out.appendingPathComponent(video.name).path
+
+painter.storyboard(to: URL(fileURLWithPath: base + "-storyboard.png"), total: total, voiceLabel: voiceLabel)
+writeScript(video, total: total, to: URL(fileURLWithPath: base + "-script.txt"))
+writeDescription(video, total: total, to: URL(fileURLWithPath: base + "-description.txt"))
+writeSubtitles(captions(video), to: URL(fileURLWithPath: base + ".srt"))
+let background = video.thumbnailBackground.isEmpty ? nil : URL(fileURLWithPath: video.thumbnailBackground).path
+painter.thumbnail(to: URL(fileURLWithPath: base + "-thumbnail.png"), backgroundPath: background)
+print("\(video.name): \(video.scenes.count) scenes, \(clock(total))")
+for second in stills {
+    // One frame at full size, to check a scene.
+    let canvas = Canvas(video.size)
+    let index = video.scenes.lastIndex(where: { $0.start <= second }) ?? 0
+    painter.frame(index, at: second - video.scenes[index].start, global: second, into: canvas, captionsOn: captions(video))
+    savePNG(canvas.image(), base + String(format: "-still-%06.2f.png", second))
+}
+if boardOnly || !stills.isEmpty { exit(0) }
+
+let until = min(untilValue ?? total, total)
+var audio: URL?
+if video.voice != "none" {
+    let url = out.appendingPathComponent("voice.wav")
+    writeVoice(video, voice: voice, to: url, until: until)
+    audio = url
+}
+let from = min(max(fromValue, 0), until)
+encode(video, painter: painter, audio: audio, from: from, until: until, to: URL(fileURLWithPath: base + ".mp4"))
+print("Wrote \(base).mp4")
