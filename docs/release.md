@@ -1,10 +1,15 @@
 # Release runbook
 
-A release is a tag. Pushing `vX.Y.Z` that matches [scripts/release-version](../scripts/release-version) runs **Release** ([release.yml](../.github/workflows/release.yml)), which builds, signs and archives the app, waits for the owner's approval, publishes the GitHub Release and updates the Homebrew cask. It works the same way as Space 16X, so the steps below are the same for both projects.
+A release is a tag. Pushing `vX.Y.Z` that matches [scripts/release-version](../scripts/release-version) runs **Release** ([release.yml](../.github/workflows/release.yml)). It builds the app, waits for the owner's approval, publishes the GitHub Release and updates the Homebrew cask.
 
-**Every milestone is a release.** When a milestone is merged into `main`, its version is released: 0.2.0 for v0.2, 0.3.0 for v0.3, and so on. A fix between milestones is a patch version, such as 0.2.1. A release takes two steps: [prepare](#1-prepare-the-version) the version in a pull request, then [tag](#2-tag-the-merged-version) the merged commit.
+**GitHub builds, the owner signs.** Releases are signed with the owner's Developer ID and notarized by Apple, from 0.5.4 on. The signing happens on the owner's Mac, to GitHub's own build of the tag, with one script he runs, [scripts/sign-release](../scripts/sign-release). No certificate, key, password, notarization credential or Team ID is in this repository, its settings or its runs. Releases 0.2.0 to 0.5.3 were ad hoc signed.
 
-Every release so far is ad hoc signed, because the project certificate does not exist yet. See [Signing](#signing) for what that costs users and what changes the release after the certificate is made.
+**Every milestone is a release.** When a milestone is merged into `main`, its version is released: 0.2.0 for v0.2, 0.3.0 for v0.3, and so on. A fix between milestones is a patch version, such as 0.2.1. A release takes four steps:
+
+1. [prepare](#1-prepare-the-version) the version in a pull request,
+2. [tag](#2-tag-the-merged-version) the merged commit,
+3. [sign GitHub's build](#3-sign-githubs-build) on the Mac that holds the Developer ID,
+4. [approve Publish](#4-approve-publish).
 
 ## 1. Prepare the version
 
@@ -17,28 +22,30 @@ Every release so far is ad hoc signed, because the project certificate does not 
 
    It writes the version to `scripts/release-version`, renames the `## Unreleased` section of [CHANGELOG.md](../CHANGELOG.md) to `## 0.6.0` with a new, empty `## Unreleased` above it, and moves the version in the examples of the [installation guide](install.md). It refuses a version that is not later than the current one, a dirty working tree, an empty `## Unreleased` section, and a version that is tagged already. `scripts/release-version` is the only place the version is written: the packaging script reads it for the bundle, and the ReleaseVersion build plugin writes it into the app and the `display16x` tool.
 3. Edit the new section for someone who uses the app: one section per release, what changed, and plainly what was checked on hardware and what was not. Between releases, every change adds its entry under `## Unreleased`.
-4. If the signing level changes with this release, such as the first release signed with the project certificate, update the signing paragraphs at the top of the [installation guide](install.md) and in the Install section of the [README](../README.md).
+4. The first release signed with the Developer ID, 0.5.4, also updates the signing paragraphs at the top of the [installation guide](install.md) and in the Install section of the [README](../README.md), which still describe ad hoc releases.
 5. Preview the release notes. They are the changelog section followed by the standard text about the assets and how the app is signed:
 
    ```sh
-   scripts/release-notes 0.6.0 certificate
+   scripts/release-notes 0.6.0 developer-id
    ```
 
-   The second argument is the signing level: `certificate` (the default), `developer-id` or `adhoc`. A third, the tag of the last release, adds the sentence for users whose Accessibility permission does not carry over because the signer changed. The workflow passes both: the level it read back from the signed app, and the last release's tag when the new app does not satisfy its signing requirement.
+   The second argument is how the app is signed: `developer-id`, or `adhoc` for a repository that releases ad hoc (see [Signing](#signing)). A third, the tag of the last release, adds the sentence for users whose Accessibility permission does not carry over because the signer changed. The workflow passes both: the signature it read back from the app, and the last release's tag when the new app does not satisfy that release's designated requirement.
 6. Run the checks CI runs:
 
    ```sh
    scripts/check-identifiers.sh
+   scripts/check-signing-material
    swift build
-   swift test
+   scripts/unit-tests.sh
    scripts/package-macos.sh
    scripts/smoke-test.sh
    scripts/check-version.sh
    scripts/check-hardened-runtime.sh
    scripts/archive-macos.sh
+   scripts/test-signing
    ```
 
-   `check-version.sh` fails when the bundle, the tool and the version file disagree, or when the changelog has no section for the version. `check-hardened-runtime.sh` fails when the private interfaces resolve differently under the hardened runtime, which notarization needs. Neither changes a display. `smoke-test.sh` and `display16x probe` read every connected monitor over DDC; on a Mac where a copy of Display 16X is in use, leave them to CI. The smoke test ends by starting the app for a few seconds with `scripts/start-check.sh`: in safe mode, with a settings folder of its own in a temporary folder, and it fails if the app crashes, quits or stops answering. Nothing else starts the app, and the unit tests run on fakes, so this is the check that catches a crash at start. Where a copy of Display 16X is running, it is skipped and says so, because a build with a folder of its own does not start next to one.
+   `check-version.sh` fails when the bundle, the tool and the version file disagree, or when the changelog has no section for the version. `check-hardened-runtime.sh` fails when the private interfaces resolve differently under the hardened runtime, which notarization needs. Neither changes a display. `smoke-test.sh` and `display16x probe` read every connected monitor over DDC; on a Mac where a copy of Display 16X is in use, leave them to CI. The smoke test ends by starting the app for a few seconds with `scripts/start-check.sh`: in safe mode, with a settings folder of its own in a temporary folder, and it fails if the app crashes, quits or stops answering. Where a copy of Display 16X is running, it is skipped and says so. `test-signing` rehearses the signing scripts, see [Rehearse without a Developer ID](#rehearse-without-a-developer-id).
 7. Commit, open a pull request into `main`, and merge it once CI passes.
 
 ## 2. Tag the merged version
@@ -51,204 +58,194 @@ scripts/tag-release 0.6.0 --push
 
 It fetches `origin/main` and tags its tip only when that commit holds the version in `scripts/release-version`, a `## 0.6.0` section in the changelog, and a passing **Build, test and package** check, when the tag does not exist yet, and when the `release` environment has `HOMEBREW_TAP_DEPLOY_KEY`, without which Publish would stop. Reading an environment's secret names needs administrator access; without it the script says so and leaves the check to Publish. Without `--push` it makes the tag and prints the command that pushes it. It changes nothing in the working tree, so it can run from any checkout. The tag ruleset lets only the repository's administrators create a `v*` tag. With `tag.gpgSign` set in git, the tag is signed.
 
-## How a tag becomes a release
+## 3. Sign GitHub's build
 
-The pushed tag runs these jobs:
+The Release run builds the app as CI does, ad hoc signed, and keeps it as the run's artifact `display16x-macos-arm64`. Its summary then says to run the signing script. Once the job **Build and archive** has finished, on the Mac that holds the Developer ID, in an up-to-date checkout of `main`:
 
-1. **Tag matches scripts/release-version.** Fails unless the tag is `v` followed by the content of `scripts/release-version`, and `CHANGELOG.md` has a section for it.
-2. **Same checks as CI.** Runs [ci.yml](../.github/workflows/ci.yml) unchanged: identifiers, build, unit tests, packaging, smoke test with the start of the app, version check, hardened runtime check, the archive, and `brew style` on the cask.
-3. **Package, sign and archive**, in the `release-signing` environment, on macOS with the full history (the build number is the commit count). It signs at the level the environment's secrets allow (see [Signing](#signing)), writes `display16x-X.Y.Z-macos-arm64.zip` and its `.sha256` file, unpacks the ZIP with `unzip` as Homebrew does and verifies the signature and the version. It then starts the unpacked, signed app with `scripts/start-check.sh`, as the smoke test starts CI's own build, and stops if it crashes at start. It reads the signing level back from the signed app and stops if it is not the level it meant, so the cask's caveats and the release notes always describe the level users get. The run summary shows the signing level, the designated requirement and the digest. It compares the app with the published release just below this version, and warns when the designated requirement no longer matches that release's, because users would then lose the Accessibility grant and Homebrew's first-launch approval. It also warns when a lower version is tagged but not published, such as one whose run still waits for approval. The ZIP is kept as the run's artifact `display16x-macos-arm64`, with the notary log when the app was notarized.
-4. **Publish**, in the `release` environment. It waits here for a required reviewer. Before you approve, read the run summary and, if you like, download the artifact and try it. After approval it:
-   - checks that `HOMEBREW_TAP_DEPLOY_KEY` is set and can write to [engrmnaveed/homebrew-tap](https://github.com/engrmnaveed/homebrew-tap), and stops before anything is published if it cannot. Users install with Homebrew, so a release the tap does not get is not published,
-   - checks the archive's digest again, renders the cask with `scripts/render-cask` and the notes with `scripts/release-notes`,
-   - attests build provenance for the ZIP,
-   - runs `gh release create --verify-tag` with the ZIP, its `.sha256` file and `display16x.rb`, titled "Display 16X vX.Y.Z", with the notes. It is marked as the latest release unless a later version is published already. With immutable releases on, its assets and its tag cannot be changed afterwards; its title and notes can still be edited,
-   - commits `Casks/display16x.rb` to the tap with the deploy key, unless a later version is published already, whose cask the tap keeps. The tap is shared with DiskUse16x, so when one of its commits lands at the same moment, the job starts again from the tap as it is, up to three times. If the push still fails, the job fails, and the cask is [committed by hand](#commit-the-cask-by-hand).
-5. **Install from the tap** ([tap-install.yml](../.github/workflows/tap-install.yml)), on a macOS runner that has never had Display 16X. It runs `brew install --cask engrmnaveed/tap/display16x`, the command the guides give users, checks that Homebrew, the app and the linked `display16x` command all say the version the tap should hold, then removes the app with `brew uninstall --cask --zap`. It is the step that proves users can install the release. See [When Install from the tap fails](#when-install-from-the-tap-fails).
-6. **Why the release did not finish.** Runs only when Publish or Install from the tap did not succeed, and only reads. It writes to the run summary whether a release exists for the tag, which jobs failed or were cancelled, and, for a job GitHub found no runner for, how to run it again. See [If a job fails or never starts](#if-a-job-fails-or-never-starts).
+```sh
+scripts/sign-release release 0.6.0
+```
 
-**What the reviewer sees and clicks.** GitHub sends the reviewer a notification that a deployment to `release` waits for review. In the run (**Actions → Release →** the run for the tag), the summary lists the signing level, the designated requirement and the archive's SHA-256, and the artifact `display16x-macos-arm64` can be downloaded. An ad hoc build also shows the warning that it is not signed with the project certificate. Click **Review deployments**, tick **release**, and click **Approve and deploy**. **Reject** stops the run with nothing published. A pending review expires after 30 days.
+It works in `dist/sign-release/` and, in order:
 
-**When two runs wait.** They can be approved in either order. The higher version stays the latest release and keeps the tap: a version approved after a later one is published is not marked as the latest and leaves the tap alone. That holds for tags from 0.3.0 on, because a run uses the workflow at its own tag. A release is compared with the release published just below it, so a lower version that is still waiting is left out of the comparison, and the run says so under **Earlier version not published**. That matters only when the two are signed differently, such as the last ad hoc release and the first one signed with the certificate. Then approve the lower one first, or, if it is published second, the higher release's notes lack the sentence about the Accessibility grant: print the notes with it, such as `scripts/release-notes 0.6.0 certificate v0.5.3` when 0.5.3 was the last ad hoc release, and replace them with `gh release edit v0.6.0 --notes-file` and that text.
+1. reads `packaging/signing.local`, and finds the Developer ID Application identity of that team in the keychain, without printing its name ([one-time setup](#on-the-owners-mac));
+2. finds the Release run of the tag `v0.6.0`, and **asks before it downloads** GitHub's build from it, with its size;
+3. checks the build against its SHA-256 file, and that it is version 0.6.0;
+4. signs a copy inside out, with the hardened runtime and a secure timestamp: the command line tool first, with the identifier `com.16xbrains.macdisplay16x.display16x`, then the app. macOS may ask whether codesign may use the key: click **Allow**, not Always Allow;
+5. answers the questions [below](#what-each-answer-means) about the signed app, and stops at any no;
+6. **asks before it sends** the app to Apple's notary service, waits for the answer, and staples the ticket to the app;
+7. packs the stapled app again as `display16x-0.6.0-macos-arm64.zip` with its SHA-256 file, since a ZIP itself cannot be stapled, and answers every question again on that archive, unpacked as Homebrew unpacks it;
+8. **asks before it uploads** the archive to a draft release for `v0.6.0`. A draft is seen only by the repository's writers; Publish turns it into the release.
+
+It prints only its own lines: the questions it asks, yes or no answers, and one sentence when something stops it. What the tools say, such as codesign's and notarytool's output and Apple's notarization log, goes to a file under `~/Library/Logs/Display 16X signing/` that only you can read. The script names the file and prints nothing from it, because those tools print the team and the certificate's name. Keep that file to yourself: never paste it into an issue, a pull request or a chat.
+
+Run it again if anything went wrong after the upload: it replaces the draft's files. It never touches a published release.
+
+## 4. Approve Publish
+
+**Publish** waits in the `release` environment for a required reviewer. This is the release's one approval: give it after step 3. GitHub notifies the reviewer that a deployment to `release` waits. In the run (**Actions → Release →** the run for the tag), click **Review deployments**, tick **release**, and click **Approve and deploy**. **Reject** stops the run with nothing published. A pending review expires after 30 days.
+
+After approval, Publish, on a Mac runner:
+
+- checks that `HOMEBREW_TAP_DEPLOY_KEY` is set and can write to [engrmnaveed/homebrew-tap](https://github.com/engrmnaveed/homebrew-tap), and stops before anything is published if it cannot,
+- takes GitHub's build from the run, and the signed archive and its SHA-256 file from the draft release. With no draft, or a draft that holds anything else, it stops with nothing published and says which script to run,
+- runs [scripts/check-signed-archive](../scripts/check-signed-archive), the same check the signing script ran, against GitHub's build,
+- unpacks the archive with `unzip` as Homebrew does, verifies the signature and the version, reads the signature back to make sure it is what the release says, and starts the app with `scripts/start-check.sh` for a few seconds,
+- compares the app with the published release just below it ([same signer](#same-signer-as-the-last-release)),
+- renders the cask with `scripts/render-cask` and the notes with `scripts/release-notes`, attests build provenance for the archive, adds the cask to the draft and publishes it, marked as the latest release unless a later version is published already. With immutable releases on, its assets and its tag cannot be changed afterwards; its title and notes can still be edited,
+- commits `Casks/display16x.rb` to the tap with the deploy key, unless a later version is published already, whose cask the tap keeps. The tap is shared with DiskUse16x, so when one of its commits lands at the same moment, the job starts again from the tap as it is, up to three times. If the push still fails, the job fails, and the cask is [committed by hand](#commit-the-cask-by-hand).
+
+Then **Install from the tap** ([tap-install.yml](../.github/workflows/tap-install.yml)) runs `brew install --cask engrmnaveed/tap/display16x` on a macOS runner that has never had Display 16X, checks that Homebrew, the app and the linked `display16x` command all say the version the tap should hold, and removes the app again. See [When Install from the tap fails](#when-install-from-the-tap-fails).
+
+**Why the release did not finish** runs only when Publish or Install from the tap did not succeed, and only reads. It writes to the run summary whether a release exists for the tag, which jobs failed or were cancelled, and, for a job GitHub found no runner for, how to run it again.
+
+### Same signer as the last release
+
+The Accessibility permission for the brightness and volume keys belongs to the app's designated requirement, and Homebrew uses the same requirement to decide whether an upgrade keeps the first-launch approval. Publish downloads the release just below this one and checks whether the new app satisfies its requirement. It prints no requirement: a Developer ID's names the team.
+
+- The release below was ad hoc signed, as every release up to 0.5.3 was: the notes tell its users to grant Accessibility once more. 0.5.4's notes say so.
+- The new app satisfies it: the permission and the approval carry over. This is the normal case between two Developer ID releases.
+- Neither: a warning, **Signer changed**, and the notes say what users do.
+
+**When two runs wait,** they can be approved in either order. The higher version stays the latest release and keeps the tap. A lower version that is still waiting is left out of the comparison, and the run says so under **Earlier version not published**. That matters only when the two are signed differently: approve the lower one first, or print the notes with the sentence, such as `scripts/release-notes 0.6.1 developer-id v0.6.0`, and replace them with `gh release edit v0.6.1 --notes-file` and that text.
 
 ### If a job fails or never starts
 
-If a job fails before **Publish**, nothing is published. Fix the cause on `main`, delete the tag if your rules allow it, and tag again, or move on to the next patch version. Once **Publish** has created the release, the version is used up: fix forward with the next patch version.
+If a job fails before **Publish** publishes, nothing is published. Fix the cause on `main`, delete the tag if your rules allow it, and tag again, or move on to the next patch version. Once Publish has published the release, the version is used up: fix forward with the next patch version.
 
-A job can also end without running at all. When GitHub has no runner for it, most often a macOS one, the job waits and is then cancelled, with the annotation "The job was not acquired by Runner of type hosted even after multiple attempts". 0.3.0's packaging job was cancelled that way after 15 minutes. Nothing was signed or published, and nothing needs undoing. The last job, **Why the release did not finish**, says so in the run summary. Run it again from the run's page with **Re-run failed jobs**, or:
+When Publish stops because no signed archive is staged, run `scripts/sign-release release X.Y.Z`, then **Re-run failed jobs** on the run. Publish asks for approval again.
+
+A job can also end without running at all. When GitHub has no runner for it, most often a macOS one, the job waits and is then cancelled, with the annotation "The job was not acquired by Runner of type hosted even after multiple attempts". Nothing was published, and nothing needs undoing. The last job says so in the run summary. Run it again from the run's page with **Re-run failed jobs**, or:
 
 ```sh
 gh run rerun RUN_ID --failed
 ```
 
-It runs the cancelled job and the jobs after it again, keeps the jobs that passed, and asks for the approval of **Publish** again. The tag stays as it is. The signer comparison runs again too, against the releases published by then. GitHub offers no setting for how long a hosted job may wait, so if runners stay short, re-run later; [githubstatus.com](https://www.githubstatus.com) says when GitHub Actions is degraded.
+It runs the cancelled job and the jobs after it again, keeps the jobs that passed, and asks for the approval of **Publish** again. The tag and a staged draft stay as they are. GitHub offers no setting for how long a hosted job may wait; [githubstatus.com](https://www.githubstatus.com) says when GitHub Actions is degraded.
 
-The run itself installs the release from the tap on a clean Mac. To try it on your own Mac as well, install it with Homebrew where no other copy of Display 16X is running, and open it once. Two copies must not run at once, because they share the settings folder and the command socket. With the first two releases signed with the project certificate, also do the [check across an update](#check-the-first-two-releases).
+## What each answer means
 
-## Check the first two releases
+`scripts/sign-release` and `scripts/check-signed-archive` print these lines, each followed by `yes`, `no`, or `not checked` with the reason. Any no stops the script, and stops Publish.
 
-The checks above prove that the signing requirement stays the same from release to release. They cannot prove what macOS and Homebrew do with it at a real update: that the Accessibility permission stays granted, and that the first launch is not blocked again. Check it once, with the first two releases signed with the project certificate, on your own Mac. The ad hoc releases do not count: the two are the first release whose run summary gives the signing level `certificate`, and the release after it, which can be a patch release.
+| Line | Yes means | How it is found |
+| --- | --- | --- |
+| A valid Developer ID Application identity of the team is in the keychain | The keychain holds a valid identity of that kind whose name ends with the team in your settings. With two, such as during a renewal, the one that expires last signs | `security find-identity -v -p codesigning`, and for two, each certificate's end date |
+| GitHub's build matches its checksum | The download is the archive the run made | `shasum -a 256 -c` |
+| Signature verifies | The app and everything in it are signed and unchanged since | `codesign --verify --deep --strict` [codesign(1)] |
+| Signed by a Developer ID Application identity | Both executables are signed by a Developer ID Application certificate, issued by Apple's Developer ID authority under Apple's root | The `Authority=` lines of `codesign -dvv`, matched, never shown |
+| Hardened runtime on | Both executables carry the `runtime` flag, which notarization requires [S1] | `codesign -dvv` |
+| Secure timestamp present | Both signatures carry Apple's timestamp, which notarization requires [S1] | A `Timestamp=` line in `codesign -dvv`. **Verify** on the first signed run that a Developer ID signature shows it there |
+| No get-task-allow | No executable lets a debugger attach, which a distribution build must not [S2] | `codesign -d --entitlements -` |
+| Signing identifiers as expected | The app is `com.16xbrains.macdisplay16x` and the tool `com.16xbrains.macdisplay16x.display16x`, the bundle ID it would have [S2] | `codesign -dvv` |
+| Same private interfaces under the hardened runtime | The private interfaces the app resolves at run time resolve the same in the signed tool as in GitHub's build | `scripts/check-hardened-runtime.sh` |
+| Notarization accepted | Apple's notary service answered Accepted, not Invalid or Rejected [notarytool(1)] | `xcrun notarytool submit --wait` |
+| Ticket stapled | Apple's ticket is attached to the app, so Gatekeeper accepts it offline [stapler(1)] | `xcrun stapler validate` |
+| Gatekeeper accepts | macOS would run the app as downloaded: Gatekeeper, XProtect and the rest [syspolicy_check(1)] | `syspolicy_check distribution`. **Verify** on the first signed run that it exits 0 on an app it accepts; its manual does not say |
+| Same build as GitHub's, apart from the signatures | Every file but the signature's own is GitHub's, byte for byte, and both executables are GitHub's once their signatures are removed | See below |
 
-**Before the first release:**
+**How "same build" is decided.** Removing both signatures with `codesign --remove-signature` does not always give the same bytes. When a larger signature, such as a Developer ID one with its certificates, needs more room, codesign grows the size the `__LINKEDIT` segment takes in memory, and removing the signature does not shrink it back. So the check removes both signatures, sets that one 8-byte field to zero in both copies, and then wants them identical. Measured on this project's own binaries: copies signed ad hoc with other options, identifiers, requirements and signature sizes matched GitHub's this way, byte for byte apart from that field, and a changed byte anywhere else is refused (`scripts/test-signing`). The `_CodeSignature` folder, and the ticket that stapling adds as `Contents/CodeResources`, are left out of the comparison. **Verify** on the first signed run that a stapled app adds no other file.
 
-1. Quit every development copy of Display 16X, such as one started from `dist/`. Two copies must not run at once: they share the settings folder and the socket of the command line tool.
-2. In **System Settings → Privacy & Security → Accessibility**, remove every **Display 16X** entry with **−**. Development builds are ad hoc signed under the same bundle identifier, and a leftover entry would spoil the result.
+`not checked` appears in two places only: a rehearsal, which is signed ad hoc and never notarized, and the check right after signing, before the app has been notarized.
 
-**With the first release:**
+## When notarization fails
 
-3. In the run summary, check that the signing level is `certificate` and that the designated requirement ends with `certificate leaf = H"…"`, where the hash is the certificate's SHA-1 fingerprint you recorded (lowercase, without colons).
-4. Install it with `brew install --cask engrmnaveed/tap/display16x` and open it. macOS blocks the first launch. Allow it with **Open Anyway** in Privacy & Security, as users do, not with `xattr`.
-5. Grant Accessibility from the panel. Check that the brightness and volume keys change a monitor and show the indicator.
-6. Note the requirement of the installed app:
+The script prints `Notarization accepted: no` and stops. Nothing was uploaded, and nothing on GitHub changed.
+
+1. Open the log the script named. Its notarization part is Apple's own JSON log of the submission, with an `issues` list. It is private: read it yourself, and do not paste it anywhere.
+2. Apple's [Resolving common notarization issues](https://developer.apple.com/documentation/security/resolving-common-notarization-issues) [S3] explains each kind of issue. The answers above already rule out the most common: no Developer ID, no hardened runtime, no secure timestamp, get-task-allow.
+3. A message about the account rather than the app, such as an agreement that has not been accepted, is fixed on Apple's developer site, by the account holder.
+4. To share what went wrong with someone helping, give the issue's kind in your own words, never the log or the submission's details. If more needs to be printed by the script to diagnose it, decide that together, and add it as a fixed yes or no line.
+
+Never sign the app again after stapling: signing invalidates the ticket [stapler(1)]. Run the whole script again instead.
+
+## One-time setup
+
+### On the owner's Mac
+
+These are the owner's own steps, in his own Terminal and in Apple's own dialogs. Nobody else types a password, handles a certificate or a key, or reads the keychain.
+
+1. **The Developer ID Application certificate,** with its private key, in the login keychain, with Apple's intermediate certificates installed so that it shows as valid [S5, S6]. Keep a backup of it outside every repository.
+2. **A notarytool keychain profile.** Make an app-specific password for the Apple Account [S7], then store it once, under a name of your choice:
 
    ```sh
-   codesign -d -r- "/Applications/Display 16X.app"
+   xcrun notarytool store-credentials "<profile name>"
    ```
 
-**With the second release:**
-
-7. In the run summary, the step **Same signer as the last release** says this release satisfies the designated requirement of the first, and there is no **Signer changed** line.
-8. Leave Display 16X running and upgrade it:
+   With only the profile name given, notarytool asks for the rest, so nothing lands in the shell's history, and it checks the credentials before saving them [notarytool(1)]. **Verify** that it asks for the Apple ID too; if it does not, add `--apple-id` and `--team-id` and let it ask for the password.
+3. **The local settings.** Copy the example and fill in the copy in an editor: the Team ID from the account's membership details, and the profile name from step 2.
 
    ```sh
-   brew update
-   brew upgrade --cask display16x
+   cp packaging/signing.local.example packaging/signing.local
+   open -e packaging/signing.local
+   git check-ignore -v packaging/signing.local
    ```
 
-   Homebrew quits the app, replaces it and opens it again. It must not print that the signer changed or that macOS may prompt, and macOS must not block the reopened app.
-9. Without opening System Settings, press the brightness and volume keys. They work, the indicator shows, and the Accessibility list still has one **Display 16X** entry, switched on.
-10. `codesign -d -r- "/Applications/Display 16X.app"` prints the same requirement as in step 6.
+   The last command must name the `.gitignore` line that keeps the file out of git. The script reads only its three keys, line by line, and never runs it.
+4. **A first trial, nothing published.** On a local build:
 
-If all of this holds, the permission across an update is proven: record it in the [domain log](domain-log.md) with the Mac, the macOS build and the Homebrew version. If the keys stopped working or the launch was blocked, note which and the exact messages, get the keys back by removing the **Display 16X** entry and adding the app again, and log it, because the guides and the cask's caveats then promise something that does not happen.
+   ```sh
+   scripts/package-macos.sh
+   scripts/sign-release sign
+   scripts/sign-release notarize
+   ```
 
-## One-time GitHub settings
+   `sign` signs a copy and answers the questions; nothing leaves the Mac. `notarize` does the same, asks, sends it to Apple, staples the ticket and archives it in `dist/sign-release/`; nothing goes to GitHub. Every line should say yes.
 
-These live on GitHub, not in the repository. Set them before the first tag.
+### On GitHub
+
+These live on GitHub, not in the repository.
 
 - **Settings → Environments → `release`:** add yourself, or the release owners, as required reviewers. Under deployment branches and tags, allow only tags matching `v*`. Without a reviewer, a tag push publishes at once. Add the `HOMEBREW_TAP_DEPLOY_KEY` secret here, as described under [Add the deploy key](#add-the-deploy-key). No release is published without it.
-- **Settings → Environments → `release-signing`:** allow only tags matching `v*`, and add the project certificate's three secrets (see [Project certificate](#project-certificate)). A required reviewer here is optional: it gates signing as well, at the cost of a second approval per release. Without the environment, the workflow creates it empty on the first run and signs ad hoc.
+- **Settings → Environments → `release-signing`:** no longer used. It holds no secrets; delete it.
+- **Settings → Secrets and variables → Actions → Variables:** leave `RELEASE_SIGNING` unset. See [Signing](#signing).
 - **Settings → Rules → Rulesets:** protect tags matching `v*` from creation, update and deletion by anyone outside the release owners. Protect `main` with required pull requests and the CI check **Build, test and package**.
-- **Settings → General → Releases:** enable immutable releases, so a published release's assets and tag cannot be replaced.
+- **Settings → General → Releases:** enable immutable releases, so a published release's assets and tag cannot be replaced. A draft stays changeable until it is published.
 - **Settings → Security → Private vulnerability reporting:** enable it so people can report a vulnerability privately.
 
 ## Signing
 
-The Accessibility permission for the brightness and volume keys belongs to the app's code signature, more exactly to its designated requirement. Homebrew uses the same requirement to decide whether an upgrade keeps the user's first-launch approval. So the signing level decides what users go through at every update.
+| Signed with | First launch | After an update |
+| --- | --- | --- |
+| Developer ID, notarized and stapled (from 0.5.4) | Opens normally | Accessibility stays granted, and `brew upgrade` keeps the approval |
+| Ad hoc (0.2.0 to 0.5.3, and a repository without a Developer ID) | Allowed by hand in Privacy & Security | Allowed by hand again, and Accessibility granted again: remove the old entry, add the new one |
 
-Releases are signed with one project certificate ([decision 12](roadmap.md#5-open-decisions), 23 November 2026). A Developer ID with notarization replaces it once the Apple Developer Program membership is there. Ad hoc remains as the fallback the workflow uses when `release-signing` holds no certificate, with a warning.
+The change from ad hoc to the Developer ID costs users their Accessibility grant once, with 0.5.4; its notes say so on their own. The project certificate of [decision 12](roadmap.md#5-open-decisions) was never made: on 17 December 2026 the owner decided to go from ad hoc straight to the Developer ID.
 
-**Where it stands:** the certificate has not been made yet, so every release so far is ad hoc signed. For the next release to be signed with it, the owner does the seven [project certificate](#project-certificate) steps before tagging, and the release's pull request updates the signing paragraphs of the guides. The first release signed with it costs the users of the last ad hoc release their Accessibility grant and first-launch approval once more, and its release notes say so on their own. From then on both carry over.
+**Ad hoc releases.** A repository without a Developer ID, such as a fork, releases ad hoc by setting the repository variable `RELEASE_SIGNING` to `adhoc`. Publish then publishes GitHub's build as it is, with a warning in the run and its summary, and the cask and notes describe an ad hoc app. Without the variable, a release is a Developer ID release and never falls back to ad hoc on its own: with no signed archive staged, it stops.
 
-| Level | Chosen when `release-signing` holds | First launch | After an update |
-| --- | --- | --- | --- |
-| Project certificate (decided) | a certificate, and no notary API key | Allowed once by hand in Privacy & Security | Accessibility stays granted. `brew upgrade` keeps the approval; a new direct download is allowed again by hand |
-| Developer ID, notarized (later) | a Developer ID Application certificate and the notary API key | Opens normally | Accessibility stays granted |
-| Ad hoc (fallback) | no certificate | Allowed by hand in Privacy & Security | Allowed by hand again, and Accessibility granted again: remove the old entry, add the new one |
+**Builds for development** stay ad hoc and need no settings. To keep the Accessibility grant across rebuilds on your own Mac, sign them with a code signing certificate of your own ([decision 6](roadmap.md#5-open-decisions)): `DISPLAY16X_SIGN_IDENTITY="name" scripts/package-macos.sh`. `DISPLAY16X_HARDENED_RUNTIME=1 scripts/package-macos.sh` signs with the hardened runtime, to try a build under it.
 
-The level can change between releases. Changing from one certificate to another, or from the project certificate to a Developer ID, costs users their Accessibility grant once. The build job warns about it, and the release notes of that version should say so.
+## Rehearse without a Developer ID
 
-### Project certificate
+The signing scripts run here, in CI and on any Mac without a Developer ID, signed ad hoc with the hardened runtime, with no settings, no keychain, no Apple and no GitHub:
 
-No Apple membership needed. One long-lived self-signed code signing certificate signs every release, so the designated requirement stays `identifier "com.16xbrains.macdisplay16x" and certificate leaf = H"…"` from release to release. This was checked: two different builds signed with one self-signed certificate had the identical requirement, and the second satisfied the first's, which is the test Homebrew applies at an upgrade. Whether macOS keeps the Accessibility permission across a real update is checked with the [first two releases](#check-the-first-two-releases).
+```sh
+scripts/sign-release --self-test
+scripts/sign-release --rehearse sign
+scripts/sign-release --rehearse notarize
+scripts/sign-release --rehearse release 0.6.0 dist/display16x-0.6.0-macos-arm64.zip
+scripts/test-signing
+```
 
-> **Make it once, and never again.** The requirement names this exact certificate. A renewed, replaced or lost certificate is a different one, and every user then has to grant Accessibility again. So it is made valid for 20 years, backed up outside GitHub, and never created again. Guard the private key like a password: anyone who has it can sign an app that macOS treats as Display 16X, including the Accessibility permission users gave it. If it ever leaks, make a new one, sign the next release with it, and say in that release's notes that users have to grant Accessibility again.
+`test-signing`, which CI runs on every build, does the self-test and the rehearsed release, then makes sure the check says no to a changed file, a changed executable, get-task-allow, no hardened runtime and AppleDouble files, and yes to a larger signature.
 
-The owner's steps, once, on a Mac you trust. They need the GitHub CLI signed in with access to the repository, and the `release-signing` environment created first (see [One-time GitHub settings](#one-time-github-settings)).
+**What only the owner's first signed runs can show**, because no rehearsal reaches it:
 
-1. Work in a new folder outside the repository:
+- finding the identity in the keychain, `security find-identity` and, with two certificates, `security find-certificate` with `openssl`,
+- the secure timestamp, and that `codesign -dvv` shows it as `Timestamp=`,
+- `notarytool submit` with the profile, its JSON answer, and `notarytool log`,
+- `stapler staple` and `stapler validate`,
+- `syspolicy_check distribution`,
+- finding the Release run of a tag, downloading its artifact, and making or updating the draft release,
+- in Publish: the draft's assets, `gh release edit` turning the draft into the release, and the check script on a Developer ID archive.
 
-   ```sh
-   mkdir ~/display16x-certificate && cd ~/display16x-certificate
-   ```
+## Signing material stays out
 
-2. Create the certificate and its private key, valid for 20 years. Use the system's `/usr/bin/openssl`: a PKCS#12 file from OpenSSL 3 or later uses an encryption that the macOS `security` tool may not import.
-
-   ```sh
-   cat > display16x-release.cnf <<'EOF'
-   [ req ]
-   distinguished_name = dn
-   x509_extensions = ext
-   prompt = no
-   [ dn ]
-   CN = Display 16X Release
-   [ ext ]
-   basicConstraints = critical, CA:false
-   keyUsage = critical, digitalSignature
-   extendedKeyUsage = critical, codeSigning
-   subjectKeyIdentifier = hash
-   EOF
-   /usr/bin/openssl req -x509 -newkey rsa:3072 -nodes -days 7300 \
-     -config display16x-release.cnf -keyout display16x-release.key -out display16x-release.pem
-   ```
-
-3. Note its fingerprint and end date. The SHA-1 fingerprint, in lowercase without colons, is the hash every release's requirement names after `certificate leaf =`, so each run summary can be compared with it.
-
-   ```sh
-   /usr/bin/openssl x509 -in display16x-release.pem -noout -subject -enddate -fingerprint -sha1
-   ```
-
-4. Export the certificate and the key together as a PKCS#12 file. It asks for an export password twice: use a long generated one from your password manager. Then check that the file opens with it; it prints `MAC verified OK`.
-
-   ```sh
-   /usr/bin/openssl pkcs12 -export -name "Display 16X Release" \
-     -inkey display16x-release.key -in display16x-release.pem -out display16x-release.p12
-   /usr/bin/openssl pkcs12 -in display16x-release.p12 -noout
-   ```
-
-5. Back it up before anything else. Store `display16x-release.p12`, its export password and the fingerprint in your password manager, and keep a second copy offline, such as on an encrypted disk. The `.p12` file holds both the certificate and the key.
-6. Set the three secrets in the `release-signing` environment. The second command asks for the value: paste the export password.
-
-   ```sh
-   base64 -i display16x-release.p12 | gh secret set MACOS_CERTIFICATE_BASE64 --env release-signing --repo engrmnaveed/macdisplay-16x
-   gh secret set MACOS_CERTIFICATE_PASSWORD --env release-signing --repo engrmnaveed/macdisplay-16x
-   gh secret set MACOS_SIGN_IDENTITY --env release-signing --repo engrmnaveed/macdisplay-16x --body 'Display 16X Release'
-   ```
-
-   Do not set the three `APPLE_API_KEY` secrets: with them, the workflow switches to the Developer ID level.
-7. Delete the local files once the backup is safe:
-
-   ```sh
-   cd ~ && rm -r ~/display16x-certificate
-   ```
-
-The next tag is signed with it. The run summary then says `certificate` and shows the fingerprint in the designated requirement.
-
-Keychain Access (in `/System/Library/CoreServices/Applications` on recent macOS) → Certificate Assistant → Create a Certificate, with identity type Self Signed Root, certificate type Code Signing and "Let me override defaults" for a 20 year validity, makes an equivalent certificate, which is then exported as `.p12`. It leaves the key in that Mac's login keychain, so the steps above are preferred.
-
-The release is not notarized at this level, so Gatekeeper still asks users to allow the first launch once.
-
-### Developer ID
-
-For later, with a membership in the Apple Developer Program.
-
-1. Create a **Developer ID Application** certificate in the Apple Developer account, install it on a Mac, and export it with its private key from Keychain Access as a `.p12` file with a password.
-2. In App Store Connect, under Users and Access → Integrations, create a team API key for the notary service and download its `.p8` file. Note the key ID and the issuer ID.
-3. Replace the three certificate secrets in `release-signing` with the Developer ID's and add the three `APPLE_API_KEY` secrets. Keep the project certificate's backup.
-
-The workflow signs a copy of the app inside out with the hardened runtime and a secure timestamp, checks that the private interfaces resolve as they do without the hardened runtime, notarizes it, staples the ticket and checks it with `spctl`. On the developer's Mac, a build signed ad hoc with the hardened runtime gave the same probe results as one without it, private interfaces and DDC replies alike, and passed the smoke test. The menu bar app itself has never run with the hardened runtime: open it after the first notarized build and check the controls and the keys. The change from the project certificate costs users the Accessibility grant once.
-
-### Ad hoc
-
-Nothing to set: with no certificate in `release-signing`, the workflow signs ad hoc and warns that it did. Every build has a new signature, so users allow the first launch and grant Accessibility again after every update. Use it only when the certificate is not available.
-
-### Secrets for each level
-
-All of them are secrets of the `release-signing` environment. The names are the same as Space 16X's.
-
-| Secret | Project certificate | Developer ID | Ad hoc |
-| --- | --- | --- | --- |
-| `MACOS_CERTIFICATE_BASE64` | The project certificate and its private key, exported as PKCS#12, then base64 | The Developer ID Application certificate and its private key, exported as PKCS#12, then base64 | Not set |
-| `MACOS_CERTIFICATE_PASSWORD` | The export password of that PKCS#12 file | The export password of that PKCS#12 file | Not set |
-| `MACOS_SIGN_IDENTITY` | `Display 16X Release`, the certificate's name | The full identity, `Developer ID Application: Name (TEAMID)` | Not set |
-| `APPLE_API_KEY_BASE64` | Not set | The App Store Connect API key file (`AuthKey_….p8`), base64 | Not set |
-| `APPLE_API_KEY_ID` | Not set | The key's ID | Not set |
-| `APPLE_API_ISSUER` | Not set | The issuer ID | Not set |
-
-The `release` environment holds `HOMEBREW_TAP_DEPLOY_KEY` at every level.
+[scripts/check-signing-material](../scripts/check-signing-material) fails when a certificate, a key, a provisioning profile, `packaging/signing.local`, or a Team ID where one is written is in a tracked file, or in the message of a commit not yet on `origin/main`. Where `packaging/signing.local` exists, it also looks for that Team ID anywhere. It names the file and line, never the value. Run it before every push; CI runs it on every build.
 
 ## Homebrew tap
 
-The cask is published through the public tap [engrmnaveed/homebrew-tap](https://github.com/engrmnaveed/homebrew-tap), next to DiskUse16x's (called Space 16X before its 1.0), so users run `brew install --cask engrmnaveed/tap/display16x`. Homebrew's official cask repository only accepts apps that pass Gatekeeper, which needs the Developer ID level. The template is [packaging/homebrew/display16x.rb.in](../packaging/homebrew/display16x.rb.in): it installs the app, links the `display16x` command, requires Apple silicon and macOS 14, quits the app before an upgrade (Homebrew reopens it afterwards), and its `zap` removes the app's settings folder. `scripts/render-cask VERSION SHA256 SIGNING` fills it in, with caveats about the first launch and Accessibility that depend on the signing level.
+The cask is published through the public tap [engrmnaveed/homebrew-tap](https://github.com/engrmnaveed/homebrew-tap), next to DiskUse16x's, so users run `brew install --cask engrmnaveed/tap/display16x`. The template is [packaging/homebrew/display16x.rb.in](../packaging/homebrew/display16x.rb.in): it installs the app, links the `display16x` command, requires Apple silicon and macOS 14, quits the app before an upgrade (Homebrew reopens it afterwards), and its `zap` removes the app's settings folder. `scripts/render-cask VERSION SHA256 SIGNING` fills it in; an ad hoc cask carries caveats about the first launch and Accessibility, a Developer ID cask none.
 
 ### Add the deploy key
 
@@ -273,13 +270,11 @@ Once, on a Mac with the GitHub CLI:
    rm display16x-tap display16x-tap.pub
    ```
 
-**Each release:** the publish job commits `Casks/display16x.rb` to the tap after creating the release, and **Install from the tap** then installs it from there.
-
-**Without the key, or with a key that cannot write:** `scripts/tag-release` refuses to tag while the secret is missing, and Publish stops at its first step, before anything is published, with the reason in the run summary. Add or replace the key as above, then use **Re-run failed jobs** on the run. Publish asks for approval again. From 0.2.0 to 0.5.0 a missing key only left a warning and the runs passed, so the tap never had the cask until 0.5.0's was committed by hand on 26 November 2026.
+**Without the key, or with a key that cannot write:** `scripts/tag-release` refuses to tag while the secret is missing, and Publish stops at its first step, before anything is published. Add or replace the key as above, then use **Re-run failed jobs** on the run.
 
 ### Commit the cask by hand
 
-When Publish created the release but its push to the tap failed, commit the release's `display16x.rb` yourself, here for 0.5.3. The tap holds one version, so only the newest release needs it:
+When Publish published the release but its push to the tap failed, commit the release's `display16x.rb` yourself, here for 0.5.3. The tap holds one version, so only the newest release needs it:
 
 ```sh
 gh repo clone engrmnaveed/homebrew-tap && cd homebrew-tap
@@ -305,35 +300,15 @@ The release and the tap's commit exist by then, so look at what users get before
 
 After a fix, run `gh workflow run tap-install.yml --repo engrmnaveed/macdisplay-16x -f version=X.Y.Z` to check again.
 
-## Sign and notarize on a Mac
+## Sources
 
-For a Developer ID build outside the workflow. Install the Developer ID Application identity in a keychain and store notary credentials in a keychain profile with `xcrun notarytool store-credentials`. `notarytool` and `stapler` come with the Command Line Tools.
+The manual pages of the Command Line Tools on macOS 27.2 (`notarytool` 1.1.4): `codesign(1)`, `notarytool(1)`, `stapler(1)`, `syspolicy_check(1)`. Apple's pages S2 and S4 were read for this runbook on 17 December 2026; the others are Apple's pages on the steps they are named for.
 
-```sh
-scripts/package-macos.sh
-MACOS_SIGN_IDENTITY='Developer ID Application: Example (TEAMID)' \
-NOTARY_PROFILE='display16x-notary' \
-  scripts/notarize-macos.sh "dist/Display 16X.app"
-```
-
-The script signs a copy, so the input bundle stays available for local checks, and writes the ZIP, its checksum and `dist/macos-notary-log.json`.
-
-To check a build under the hardened runtime without any certificate, sign it ad hoc with the runtime and run the smoke test, which also starts the app where no copy is running:
-
-```sh
-DISPLAY16X_HARDENED_RUNTIME=1 scripts/package-macos.sh
-scripts/smoke-test.sh
-```
-
-For a project certificate kept in a keychain file of its own, outside the login keychain and the search list:
-
-```sh
-DISPLAY16X_SIGN_IDENTITY='Display 16X Release' \
-DISPLAY16X_SIGN_KEYCHAIN="$HOME/display16x-release.keychain-db" \
-  scripts/package-macos.sh
-scripts/archive-macos.sh
-```
-
-- [Apple: notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
-- [GitHub: installing an Apple certificate on macOS runners](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications)
-- [Homebrew: Cask Cookbook](https://docs.brew.sh/Cask-Cookbook) and [Tap Trust](https://docs.brew.sh/Tap-Trust)
+- [S1] Apple: [Notarizing macOS software before distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+- [S2] Apple: [Creating distribution-signed code for macOS](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac): sign inside out, never with `--deep`; `-o runtime` and `--timestamp` for Developer ID; `-i` with "the bundle ID the code would have" for a nested tool; get-task-allow is rarely right for a distribution build
+- [S3] Apple: [Resolving common notarization issues](https://developer.apple.com/documentation/security/resolving-common-notarization-issues)
+- [S4] Apple: [Customizing the notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow): `ditto -c -k --keepParent` for the ZIP to submit; a ZIP cannot be stapled, so the stapled app is archived again
+- [S5] Apple: [Create Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+- [S6] Apple: [Apple PKI](https://www.apple.com/certificateauthority/), for the intermediate certificates
+- [S7] Apple Support: [app-specific passwords](https://support.apple.com/en-us/HT204397), the article `notarytool(1)` points to
+- Homebrew: [Cask Cookbook](https://docs.brew.sh/Cask-Cookbook) and [Tap Trust](https://docs.brew.sh/Tap-Trust)
