@@ -87,6 +87,13 @@ ask() {
 # it did not report. The child writes what the parent needs to a private state file: that it
 # reported its stop, and what had been sent to Apple by then.
 #
+# The child must not stand on the left of || or &&: zsh ignores errexit in everything run
+# there, the child shell and every function it calls included, so a failed command in the
+# middle of the body would not stop it (measured with zsh 5.9: "( body ) || code=$?" ran on
+# past a failed cp in a function the body called, and returned 0). So the parent turns
+# errexit off only around the child, runs it as a plain command, and the child turns errexit
+# back on when the caller had it on, and only then: it keeps the caller's setting.
+#
 # A name zsh already has, such as status, path or commands, must never be a variable of these
 # scripts: scripts/test-signing checks the names they set.
 
@@ -105,12 +112,21 @@ signing_record() {
 # the script in the FAILED line. APPLE is the sentence about Apple to give when the body
 # recorded none, or empty for a script that sends nothing.
 signing_guarded() {
-    local subject="$1" apple="$2" code=0 recorded shown=""
+    local subject="$1" apple="$2" code recorded shown="" errexit=""
     shift 2
+    [[ -o err_exit ]] && errexit=yes
+    setopt local_options no_err_exit
     SIGNING_STATE="$(mktemp "${TMPDIR:-/tmp}/display16x-signing-state.XXXXXX")"
     # The parent waits through an interruption; the child stops and the parent reports it.
     trap ':' INT TERM HUP
-    ( trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP; "$@" ) || code=$?
+    (
+        if [[ -n "$errexit" ]]; then
+            setopt err_exit
+        fi
+        trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+        "$@"
+    )
+    code=$?
     if (( code != 0 )) && ! grep -qx reported "$SIGNING_STATE"; then
         recorded="$(sed -n 's/^apple: //p' "$SIGNING_STATE" | tail -n 1)"
         [[ -n "$recorded" ]] && apple="$recorded"

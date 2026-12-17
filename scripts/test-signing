@@ -186,19 +186,29 @@ else
 fi
 
 say "Stops the scripts do not report themselves:"
-# The guard on its own, with a body that stops on a read-only parameter, one that fails under
-# set -e after recording what was sent, one that reports its own stop, and one interrupted.
+# The guard on its own, with bodies that stop on a read-only parameter; on a failed command in
+# the middle of the body, and in a function the body calls, each with more after it; on a
+# failure after recording what was sent; and on their own reported stop; and one interrupted.
+# With errexit on in the caller, as in every signing script, a failed command must stop the
+# body where it is: nothing after it runs. The first line, set -euo pipefail, is the caller's.
 print -r -- 'set -euo pipefail
 source scripts/signing-common.zsh
 SIGNING_LOG="$1"
 zmodload zsh/system
+helper() {
+    cp /nonexistent/a /nonexistent/b 2>/dev/null
+    print -r -- "CONTINUED in a function after a failed command"
+}
 body() {
     case "$2" in
         read-only) local status; status=x ;; # a deliberate stop
-        sent) signing_record "apple: The app was sent to Apple'"'"'s notary service."; false ;;
+        middle) cp /nonexistent/a /nonexistent/b 2>/dev/null; print -r -- "CONTINUED after a failed command" ;;
+        nested) helper; print -r -- "CONTINUED after a function whose command failed" ;;
+        sent) signing_record "apple: The app was sent to Apple'"'"'s notary service."; false; print -r -- "CONTINUED after sending" ;;
         reported) print -r -- "FAILED: reported by the body"; signing_record reported; exit 1 ;;
         interrupted) kill -INT "$sysparams[pid]"; sleep 5 ;;
     esac
+    print -r -- "CONTINUED to the end of the body"
 }
 signing_guarded "The body" "Nothing had been sent to Apple." body "$@"' > "$work/guard.zsh"
 shown_guard_log="${work/#$HOME/~}/guard.log"
@@ -216,11 +226,25 @@ guard_case() {
 }
 guard_case "a read-only parameter" read-only \
     "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failed command in the middle of the body" middle \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failed command in a function the body calls" nested \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
 guard_case "a failure after sending" sent \
     "FAILED: The body stopped on an error of its own, not on one of its answers. The app was sent to Apple's notary service. Tool output: $shown_guard_log"
 guard_case "a stop the body reported" reported "FAILED: reported by the body"
 guard_case "an interruption" interrupted \
     "FAILED: The body was interrupted. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+# A caller without errexit keeps its own setting: the guard does not turn it on in the body.
+sed '1s/^set -euo pipefail$/set -uo pipefail/' "$work/guard.zsh" > "$work/guard-without-errexit.zsh"
+if [[ "$(head -1 "$work/guard-without-errexit.zsh")" == "set -uo pipefail" ]] &&
+    printed="$(zsh "$work/guard-without-errexit.zsh" "$work/guard.log" nested 2>/dev/null)" &&
+    [[ "$printed" == *"CONTINUED to the end of the body"* && "$printed" != *FAILED* ]]; then
+    say "As expected, the guard keeps a caller's errexit off."
+else
+    say "test-signing: the guard, a caller without errexit: the guard changed its setting"
+    problems=$(( problems + 1 ))
+fi
 
 # The owner's first notarization stopped on "read-only variable: status" right after Apple's
 # answer, with no FAILED line. The same bug, put back into a copy of the script, must now end
