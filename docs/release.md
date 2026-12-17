@@ -171,7 +171,7 @@ These are the owner's own steps, in his own Terminal and in Apple's own dialogs.
    xcrun notarytool store-credentials "<profile name>"
    ```
 
-   With only the profile name given, notarytool asks for the rest, so nothing lands in the shell's history, and it checks the credentials before saving them [notarytool(1)]. **Verify** that it asks for the Apple ID too; if it does not, add `--apple-id` and `--team-id` and let it ask for the password.
+   With only the profile name given, notarytool asks for the rest, so nothing lands in the shell's history [notarytool(1)]. With `notarytool` 1.1.4 it first asks for the path to an App Store Connect API key: leave it empty, and it switches to an app-specific password and asks for the Apple ID, the password (not shown as you type) and the Team ID, in that order. It checks them before saving, then says "Credentials validated" and "Credentials saved to Keychain". Seen on 17 December 2026.
 3. **The local settings.** Copy the example and fill in the copy in an editor: the Team ID from the account's membership details, and the profile name from step 2.
 
    ```sh

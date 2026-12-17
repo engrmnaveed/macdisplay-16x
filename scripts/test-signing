@@ -75,9 +75,19 @@ expect_no "a changed Info.plist" "Same build as GitHub's, apart from the signatu
 
 signed_copy "$app"
 tool="$app/Contents/MacOS/display16x"
-# One byte of the tool's text, changed, then signed again as a whole.
-offset="$(otool -l "$tool" | awk '$1 == "sectname" && $2 == "__text" { found = 1 } found && $1 == "offset" { print $2; exit }')"
-printf '\x00' | dd of="$tool" bs=1 seek="$(( offset + 64 ))" count=1 conv=notrunc 2>/dev/null
+# The tool's Mach-O UUID, changed, then signed again as a whole. The check runs the tool, so
+# the change is to bytes that are never executed: a changed instruction would crash it (the
+# first version of this test changed one in __text and left a crash report at every run).
+# The UUID sits 8 bytes into its LC_UUID command, after the 32-byte header and the commands
+# before it.
+offset="$(otool -l "$tool" | awk '
+    /^Load command [0-9]+$/ { if (seen) offset += size; seen = 1; next }
+    $1 == "cmdsize" { size = $2 }
+    $1 == "cmd" && $2 == "LC_UUID" { print 32 + offset + 8; exit }
+')"
+[[ "$offset" =~ '^[0-9]+$' ]] || { say "test-signing: the tool has no LC_UUID"; exit 1; }
+printf '\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a' |
+    dd of="$tool" bs=1 seek="$offset" count=16 conv=notrunc 2>/dev/null
 codesign --force --sign - --options runtime --timestamp=none \
     --identifier com.16xbrains.macdisplay16x.display16x "$tool" 2>> "$DISPLAY16X_SIGNING_LOG"
 codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
