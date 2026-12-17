@@ -54,6 +54,7 @@ say() {
 fail() {
     say "FAILED: $1"
     [[ -n "$SIGNING_LOG" ]] && say "Tool output: $(signing_shown_log)"
+    signing_record reported
     exit 1
 }
 
@@ -198,34 +199,143 @@ check() {
     [[ -n "$rehearse" ]] && flags+=(--rehearsal)
     [[ "$mode" != release ]] && flags+=(--local)
     scripts/check-signed-archive "${flags[@]}" "$signed" "$built" | grep -v '^Tool output: ' ||
-        fail "an answer above is no, so the script stopped there."
+        fail "the check above did not pass, so the script stopped there."
 }
 
-# Sends the signed app to Apple's notary service and staples the ticket to it.
-notarize() {
-    local app="$1" submission="$work/submission.zip" result="$work/notary-submit.json" status id
+# --- Notarization ----------------------------------------------------------------------------
+#
+# Only the three calls to Apple, apple_submit, apple_log and apple_staple, differ in a
+# rehearsal: there, made-up answers from scripts/fixtures/notary stand in for Apple's, and
+# DISPLAY16X_REHEARSAL_NOTARY picks which (accepted by default; invalid, in-progress,
+# unreadable or disagree), so every other line runs here and in CI. A real run never reads it.
+
+# What had been sent to Apple, one of these fixed sentences, for a FAILED line.
+SENT_TO_APPLE="Nothing had been sent to Apple."
+
+sent_to_apple() {
+    SENT_TO_APPLE="$1"
+    signing_record "apple: $1"
+}
+
+# notarytool's answer to submit --wait, as JSON, into FILE. Its keys "id" and "status" are
+# Verify: Apple's pages show them in notarytool's normal output ("id:", "status: Accepted"),
+# and notarytool(1) names the statuses Accepted, Invalid and Rejected, but no page shows the
+# JSON form.
+apple_submit() {
+    local submission="$1" file="$2"
     if [[ -n "$rehearse" ]]; then
-        say "Rehearsal: nothing is sent to Apple and nothing is stapled."
+        rehearsal_fixture submit > "$file"
         return
     fi
-    ask "Send the signed app to Apple's notary service now?" || fail "nothing was sent to Apple: the answer was not yes."
+    sent_to_apple "The app may have been sent to Apple's notary service."
+    xcrun notarytool submit "$submission" --keychain-profile "$NOTARY_PROFILE" \
+        --wait --timeout 30m --output-format json > "$file" 2>> "$SIGNING_LOG" < /dev/null
+}
+
+# Apple's log of a finished submission, as JSON, into FILE. Its shape, with "status", is in
+# Apple's "Customizing the notarization workflow".
+apple_log() {
+    local id="$1" file="$2"
+    if [[ -n "$rehearse" ]]; then
+        rehearsal_fixture log > "$file"
+        return
+    fi
+    quiet xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" "$file"
+}
+
+apple_staple() {
+    if [[ -n "$rehearse" ]]; then
+        note "rehearsal: no ticket is stapled"
+        return
+    fi
+    quiet xcrun stapler staple "$1"
+}
+
+# The made-up answer a rehearsal uses in place of Apple's. A part with no file is an answer
+# Apple would not give, such as the log of a submission still in progress.
+rehearsal_fixture() {
+    local part="$1" pick submit log
+    pick="${DISPLAY16X_REHEARSAL_NOTARY:-accepted}"
+    case "$pick" in
+        accepted)    submit=submit-accepted log=log-accepted ;;
+        invalid)     submit=submit-invalid log=log-invalid ;;
+        in-progress) submit=submit-in-progress log="" ;;
+        unreadable)  submit=submit-unreadable log="" ;;
+        disagree)    submit=submit-accepted log=log-invalid ;;
+        *) return 1 ;;
+    esac
+    [[ "$part" == submit ]] && log="$submit"
+    [[ -n "$log" ]] || return 1
+    cat "scripts/fixtures/notary/$log.json"
+}
+
+# A value of FILE, a JSON object, at KEY, or nothing when there is none.
+json_value() {
+    plutil -extract "$1" raw "$2" 2>> "${SIGNING_LOG:-/dev/null}" || true
+}
+
+# Reads notarytool's answer: sets NOTARY_STATE to its status and NOTARY_ID to the submission's
+# id, a UUID, each empty when it is not there.
+read_notary_answer() {
+    NOTARY_STATE="$(json_value status "$1")"
+    NOTARY_ID="$(json_value id "$1")"
+    [[ "$NOTARY_ID" =~ '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$' ]] || NOTARY_ID=""
+}
+
+# What the answers mean, from the status notarytool gave and the status in Apple's log (empty
+# when there is no log): accepted, refused, waiting, or unclear.
+notary_verdict() {
+    local submitted="$1" logged="$2"
+    if [[ -n "$logged" && "$logged" != "$submitted" ]]; then
+        print unclear
+        return
+    fi
+    case "$submitted" in
+        Accepted)         print accepted ;;
+        Invalid|Rejected) print refused ;;
+        "In Progress")    print waiting ;;
+        *)                print unclear ;;
+    esac
+}
+
+# Sends the signed app to Apple's notary service, reads the answer, and staples the ticket.
+notarize() {
+    local app="$1" submission="$work/submission.zip" submitted="$work/notary-answer.json"
+    local logged="$work/notary-log.json" log_state="" verdict
+    if [[ -z "$rehearse" ]]; then
+        ask "Send the signed app to Apple's notary service now?" || fail "nothing was sent to Apple: the answer was not yes."
+    fi
     # Apple's own way to pack an app for notarization.
     quiet ditto -c -k --keepParent "$app" "$submission" || fail "ditto could not pack the app."
-    say "Sent. Waiting for Apple's answer, which can take a few minutes."
-    note "notarytool submit (JSON answer below)"
-    xcrun notarytool submit "$submission" --keychain-profile "$NOTARY_PROFILE" \
-        --wait --timeout 30m --output-format json > "$result" 2>> "$SIGNING_LOG" < /dev/null || true
-    cat "$result" >> "$SIGNING_LOG" 2>/dev/null || true
-    status="$(plutil -extract status raw "$result" 2>> "$SIGNING_LOG" || true)"
-    id="$(plutil -extract id raw "$result" 2>> "$SIGNING_LOG" || true)"
-    if [[ -n "$id" ]]; then
-        quiet xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" "$work/notary-log.json" || true
-        [[ -f "$work/notary-log.json" ]] && cat "$work/notary-log.json" >> "$SIGNING_LOG"
+    if [[ -n "$rehearse" ]]; then
+        say "Rehearsal: a made-up answer stands in for Apple's. Nothing is sent and nothing is stapled."
+    else
+        say "Sending it, then waiting for Apple's answer, which can take a few minutes."
     fi
-    answer "Notarization accepted" "$([[ "$status" == Accepted ]] && print 0 || print 1)"
-    [[ "$status" == Accepted ]] ||
-        fail "Apple did not accept the app. Apple's own log of why is in the tool output, which is private."
-    quiet xcrun stapler staple "$app" || fail "stapler could not attach the ticket."
+    note "notarytool submit (its answer follows)"
+    apple_submit "$submission" "$submitted" || note "notarytool submit ended with an error"
+    cat "$submitted" >> "$SIGNING_LOG" 2>/dev/null || true
+    read_notary_answer "$submitted"
+    if [[ -n "$NOTARY_ID" ]]; then
+        [[ -z "$rehearse" ]] && sent_to_apple "The app was sent to Apple's notary service."
+        note "notarytool log (Apple's log follows)"
+        if apple_log "$NOTARY_ID" "$logged" && [[ -s "$logged" ]]; then
+            cat "$logged" >> "$SIGNING_LOG"
+            log_state="$(json_value status "$logged")"
+        else
+            note "no log of the submission"
+        fi
+    fi
+    verdict="$(notary_verdict "$NOTARY_STATE" "$log_state")"
+    note "notarization: $verdict"
+    answer "Notarization accepted" "$([[ "$verdict" == accepted ]] && print 0 || print 1)"
+    case "$verdict" in
+        accepted) ;;
+        refused) fail "Apple did not accept the app. Apple's own log of why is in the tool output, which is private." ;;
+        waiting) fail "Apple had not answered within 30 minutes. Apple goes on with it; docs/release.md says what to do." ;;
+        *) fail "notarytool's answer could not be read as Accepted, Invalid or Rejected. It is in the tool output, which is private." ;;
+    esac
+    apple_staple "$app" || fail "stapler could not attach the ticket."
 }
 
 # Packs the signed app as the release archive, the way scripts/archive-macos.sh packs one:
@@ -346,11 +456,34 @@ self_test() {
     expect "an expiry as openssl prints it is read" "$(expiry_seconds 'notAfter=Jan 10 12:00:00 2028 GMT')" 1831118400
     expect "a one-digit day is read" "$(expiry_seconds 'notAfter=Jan  9 12:00:00 2028 GMT')" 1831032000
 
+    # notarytool's answer and Apple's log, read from made-up JSON in their shape.
+    local fixtures=scripts/fixtures/notary
+    read_notary_answer "$fixtures/submit-accepted.json"
+    expect "an accepted answer's status is read" "$NOTARY_STATE" Accepted
+    expect "an accepted answer's id is read" "$NOTARY_ID" 11111111-2222-4333-8444-555555555555
+    read_notary_answer "$fixtures/submit-invalid.json"
+    expect "an invalid answer's status is read" "$NOTARY_STATE" Invalid
+    read_notary_answer "$fixtures/submit-in-progress.json"
+    expect "an answer in progress is read" "$NOTARY_STATE" "In Progress"
+    read_notary_answer "$fixtures/submit-unreadable.json"
+    expect "an unreadable answer gives no status" "$NOTARY_STATE" ""
+    expect "an unreadable answer gives no id" "$NOTARY_ID" ""
+    expect "a log's status is read" "$(json_value status "$fixtures/log-invalid.json")" Invalid
+    expect "Accepted is accepted" "$(notary_verdict Accepted "")" accepted
+    expect "Accepted with an accepted log is accepted" "$(notary_verdict Accepted Accepted)" accepted
+    expect "Invalid is refused" "$(notary_verdict Invalid Invalid)" refused
+    expect "Rejected is refused" "$(notary_verdict Rejected "")" refused
+    expect "In Progress is waiting" "$(notary_verdict "In Progress" "")" waiting
+    expect "no status is unclear" "$(notary_verdict "" "")" unclear
+    expect "another word is unclear" "$(notary_verdict accepted "")" unclear
+    expect "a log that disagrees is unclear" "$(notary_verdict Accepted Invalid)" unclear
+
     if (( problems > 0 )); then
         say "FAILED: $problems self-test check(s)."
+        signing_record reported
         exit 1
     fi
-    say "Self-test: the settings and the choice of identity are read as they should be."
+    say "Self-test: the settings, the choice of identity and notarytool's answers are read as they should be."
 }
 
 # --- Main ------------------------------------------------------------------------------------
@@ -358,7 +491,7 @@ self_test() {
 rehearse=""
 if [[ "${1:-}" == --self-test ]]; then
     (( $# == 1 )) || usage
-    self_test
+    signing_guarded "The self-test" "" self_test
     exit 0
 fi
 if [[ "${1:-}" == --rehearse ]]; then
@@ -387,88 +520,96 @@ case "$mode" in
     *) usage ;;
 esac
 
-trap 'say "FAILED: interrupted"; exit 1' INT TERM HUP
 signing_open_log "sign-$mode"
 stamp="$(date -u +%Y%m%d-%H%M%S)"
-work="dist/sign-release/$mode-$stamp"
+work="dist/sign-release/$mode-$stamp-$$"
 mkdir -p "$work/built" "$work/signed" "$work/out"
 chmod 700 "$work"
 
-say "Display 16X: $mode$([[ -n "$rehearse" ]] && print -n ', rehearsal: ad hoc with the hardened runtime')"
-
-if [[ -z "$rehearse" ]]; then
-    [[ -f "$SETTINGS" ]] || fail "$SETTINGS is missing. Copy packaging/signing.local.example to it and fill it in."
-    read_settings "$(<"$SETTINGS")" || fail "$SETTINGS is not as packaging/signing.local.example describes."
-    if [[ "$mode" != sign && -z "$NOTARY_PROFILE" ]]; then
-        fail "$SETTINGS needs DISPLAY16X_NOTARY_PROFILE, the notarytool keychain profile, to notarize."
+# Everything from here runs in a child shell (scripts/signing-common.zsh), so a stop that is
+# not one of the script's own reported ones still ends with a FAILED line.
+main() {
+    say "Display 16X: $mode$([[ -n "$rehearse" ]] && print -n ', rehearsal: ad hoc with the hardened runtime')"
+    if [[ -n "$rehearse" && "${DISPLAY16X_REHEARSAL_NOTARY:-accepted}" != (accepted|invalid|in-progress|unreadable|disagree) ]]; then
+        fail "DISPLAY16X_REHEARSAL_NOTARY is not one of accepted, invalid, in-progress, unreadable, disagree."
     fi
-    IDENTITY="$(find_identity)" || IDENTITY=""
-    [[ "$IDENTITY" =~ '^[0-9A-F]{40}$' ]] ||
-        fail "no valid identity of the kind and team in $SETTINGS is in your keychains."
-    answer "A valid $IDENTITY_KIND identity of the team is in the keychain" 0
-fi
 
-# The build to sign, as an app in $work/built.
-REPO=""
-case "$mode" in
-    sign|notarize)
-        [[ -d "$input" && "${input:t}" == "$APP_NAME" ]] || fail "$input is not a packaged Display 16X app. Run scripts/package-macos.sh first."
-        quiet ditto "$input" "$work/built/$APP_NAME" || fail "ditto could not copy the app."
-        built_input="$work/built/$APP_NAME"
-        version="$(plutil -extract CFBundleShortVersionString raw "$built_input/Contents/Info.plist" 2>> "$SIGNING_LOG")" ||
-            fail "the app has no version."
-        ;;
-    release)
-        zip_name="display16x-$version-macos-arm64.zip"
-        if [[ -n "$rehearse" ]]; then
-            [[ -f "$input" && -f "$input.sha256" ]] || fail "$input and its .sha256 file are needed. Run scripts/archive-macos.sh first."
-            cp "$input" "$input.sha256" "$work/built/"
-            [[ "${input:t}" == "$zip_name" ]] || fail "the archive is not named $zip_name."
-        else
-            download_build "v$version" "$work/built"
+    if [[ -z "$rehearse" ]]; then
+        [[ -f "$SETTINGS" ]] || fail "$SETTINGS is missing. Copy packaging/signing.local.example to it and fill it in."
+        read_settings "$(<"$SETTINGS")" || fail "$SETTINGS is not as packaging/signing.local.example describes."
+        if [[ "$mode" != sign && -z "$NOTARY_PROFILE" ]]; then
+            fail "$SETTINGS needs DISPLAY16X_NOTARY_PROFILE, the notarytool keychain profile, to notarize."
         fi
-        [[ -f "$work/built/$zip_name" && -f "$work/built/$zip_name.sha256" ]] || fail "GitHub's build has no $zip_name with its SHA-256 file."
-        (cd "$work/built" && quiet shasum -a 256 -c "$zip_name.sha256") || fail "GitHub's build does not match its SHA-256 file."
-        answer "GitHub's build matches its checksum" 0
-        built_input="$work/built/$zip_name"
-        mkdir -p "$work/built/app"
-        quiet ditto -x -k "$built_input" "$work/built/app" || fail "GitHub's build could not be unpacked."
-        [[ "$(plutil -extract CFBundleShortVersionString raw "$work/built/app/$APP_NAME/Contents/Info.plist" 2>> "$SIGNING_LOG")" == "$version" ]] ||
-            fail "GitHub's build is not version $version."
-        input="$work/built/app/$APP_NAME"
-        ;;
-esac
+        IDENTITY="$(find_identity)" || IDENTITY=""
+        [[ "$IDENTITY" =~ '^[0-9A-F]{40}$' ]] ||
+            fail "no valid identity of the kind and team in $SETTINGS is in your keychains."
+        answer "A valid $IDENTITY_KIND identity of the team is in the keychain" 0
+    fi
 
-signed="$work/signed/$APP_NAME"
-quiet ditto "$input" "$signed" || fail "ditto could not copy the app."
-say "Signing the command line tool, then the app."
-sign_app "$signed"
-check "$signed" "$built_input" --unstapled
+    # The build to sign, as an app in $work/built.
+    REPO=""
+    case "$mode" in
+        sign|notarize)
+            [[ -d "$input" && "${input:t}" == "$APP_NAME" ]] || fail "$input is not a packaged Display 16X app. Run scripts/package-macos.sh first."
+            quiet ditto "$input" "$work/built/$APP_NAME" || fail "ditto could not copy the app."
+            built_input="$work/built/$APP_NAME"
+            version="$(plutil -extract CFBundleShortVersionString raw "$built_input/Contents/Info.plist" 2>> "$SIGNING_LOG")" ||
+                fail "the app has no version."
+            ;;
+        release)
+            zip_name="display16x-$version-macos-arm64.zip"
+            if [[ -n "$rehearse" ]]; then
+                [[ -f "$input" && -f "$input.sha256" ]] || fail "$input and its .sha256 file are needed. Run scripts/archive-macos.sh first."
+                cp "$input" "$input.sha256" "$work/built/"
+                [[ "${input:t}" == "$zip_name" ]] || fail "the archive is not named $zip_name."
+            else
+                download_build "v$version" "$work/built"
+            fi
+            [[ -f "$work/built/$zip_name" && -f "$work/built/$zip_name.sha256" ]] || fail "GitHub's build has no $zip_name with its SHA-256 file."
+            (cd "$work/built" && quiet shasum -a 256 -c "$zip_name.sha256") || fail "GitHub's build does not match its SHA-256 file."
+            answer "GitHub's build matches its checksum" 0
+            built_input="$work/built/$zip_name"
+            mkdir -p "$work/built/app"
+            quiet ditto -x -k "$built_input" "$work/built/app" || fail "GitHub's build could not be unpacked."
+            [[ "$(plutil -extract CFBundleShortVersionString raw "$work/built/app/$APP_NAME/Contents/Info.plist" 2>> "$SIGNING_LOG")" == "$version" ]] ||
+                fail "GitHub's build is not version $version."
+            input="$work/built/app/$APP_NAME"
+            ;;
+    esac
 
-if [[ "$mode" == sign ]]; then
-    say "Signed app: $work/signed/$APP_NAME"
+    signed="$work/signed/$APP_NAME"
+    quiet ditto "$input" "$signed" || fail "ditto could not copy the app."
+    say "Signing the command line tool, then the app."
+    sign_app "$signed"
+    check "$signed" "$built_input" --unstapled
+
+    if [[ "$mode" == sign ]]; then
+        say "Signed app: $work/signed/$APP_NAME"
+        say "Tool output: $(signing_shown_log)"
+        exit 0
+    fi
+
+    notarize "$signed"
+    zip="$work/out/display16x-$version-macos-arm64.zip"
+    pack "$signed" "$zip"
+    say "Checking the archive as users get it."
+    check "$zip" "$built_input"
+
+    if [[ "$mode" == notarize ]]; then
+        say "Archive: $zip"
+        say "Nothing was uploaded to GitHub."
+        say "Tool output: $(signing_shown_log)"
+        exit 0
+    fi
+
+    if [[ -n "$rehearse" ]]; then
+        say "Rehearsal: nothing is uploaded. The archive is $zip"
+    else
+        upload "v$version" "$zip" "$REPO"
+        say "Staged: the draft release for v$version holds the signed archive."
+        say "Next: approve Publish in the Release run for v$version, which checks it again and publishes it."
+    fi
     say "Tool output: $(signing_shown_log)"
-    exit 0
-fi
+}
 
-notarize "$signed"
-zip="$work/out/display16x-$version-macos-arm64.zip"
-pack "$signed" "$zip"
-say "Checking the archive as users get it."
-check "$zip" "$built_input"
-
-if [[ "$mode" == notarize ]]; then
-    say "Archive: $zip"
-    say "Nothing was uploaded to GitHub."
-    say "Tool output: $(signing_shown_log)"
-    exit 0
-fi
-
-if [[ -n "$rehearse" ]]; then
-    say "Rehearsal: nothing is uploaded. The archive is $zip"
-else
-    upload "v$version" "$zip" "$REPO"
-    say "Staged: the draft release for v$version holds the signed archive."
-    say "Next: approve Publish in the Release run for v$version, which checks it again and publishes it."
-fi
-say "Tool output: $(signing_shown_log)"
+signing_guarded "The script" "Nothing had been sent to Apple." main

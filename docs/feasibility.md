@@ -1113,7 +1113,26 @@ The first release signed with the Developer ID runs with the hardened runtime to
 
 Measured on this project's own binaries, the app's executable and `display16x`, both arm64. A copy re-signed ad hoc with other options was compared with GitHub's build, both with their signatures removed by `codesign --remove-signature`. The options tried were the hardened runtime, another identifier, and a larger designated requirement. The two were byte for byte the same.
 
-With a much larger signature (`--pagesize 4096`), 2 bytes differed. They are the `vmsize` of the `__LINKEDIT` segment command, which codesign grows, page-rounded, when the signature needs room. `--remove-signature` does not shrink it back. Setting that 8-byte field to zero in both copies made them identical again. A Developer ID signature carries certificates and is larger than an ad hoc one, so the check allows that field and nothing else. Not yet measured with a Developer ID signature itself.
+With a much larger signature (`--pagesize 4096`), 2 bytes differed. They are the `vmsize` of the `__LINKEDIT` segment command, which codesign grows, page-rounded, when the signature needs room. `--remove-signature` does not shrink it back. Setting that 8-byte field to zero in both copies made them identical again. A Developer ID signature carries certificates and is larger than an ad hoc one, so the check allows that field and nothing else. Measured with a Developer ID signature itself on 18 December 2026, in the first signed run below: the same build, unstapled.
+
+### The first signed run (18 December 2026, the owner at this Mac)
+
+The owner ran `scripts/sign-release notarize` on a local build, with his Developer ID, `notarytool` 1.1.4. Reported by the planning session; no agent ran it.
+
+What it settled:
+
+- The script found the identity in the keychain from the Team ID and the kind in the local settings file, and named neither.
+- On the app signed with the Developer ID, every answer the script makes before notarization was yes:
+  - the signature verifies;
+  - both executables satisfy the Developer ID requirement (Apple's anchor, the Developer ID intermediate, a Developer ID Application certificate);
+  - the hardened runtime is on;
+  - `codesign -dvv` shows a `Timestamp=` line, so the secure timestamp is there;
+  - no get-task-allow, and the signing identifiers are as expected;
+  - the same private interfaces resolve in the signed tool;
+  - it is the same build as the unsigned one once both signatures are removed, apart from `__LINKEDIT`'s size in memory.
+- The owner said yes to sending it. notarytool sent it and waited for Apple's answer.
+
+What it did not settle: the script then stopped on a bug of its own (`read-only variable: status`), before it read Apple's answer, so nothing was stapled or archived. Apple's answer to that submission is still open, and so are stapling, `stapler validate` and Gatekeeper's answer. The bug is fixed, and the lines after Apple's answer now run in the rehearsal.
 
 ## Running the probes
 

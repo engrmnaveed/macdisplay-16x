@@ -58,6 +58,7 @@ trap 'rm -rf "$work"' EXIT
 fail() {
     print -r -- "FAILED: $1"
     print -r -- "Tool output: $(signing_shown_log)"
+    signing_record reported
     exit 1
 }
 
@@ -83,158 +84,165 @@ unpack() {
     quiet unzip -qq "$input" -d "$folder"
 }
 
-mkdir -p "$work/signed" "$work/built"
-unpack "$signed_input" "$work/signed" || fail "the signed input is not an archive or app of Display 16X."
-unpack "$built_input" "$work/built" || fail "GitHub's build is not an archive or app of Display 16X."
-signed="$work/signed/$APP_NAME"
-built="$work/built/$APP_NAME"
-signed_tool="$signed/Contents/MacOS/display16x"
-[[ -f "$signed/Contents/MacOS/Display 16X" && -f "$signed_tool" ]] ||
-    fail "the signed app does not hold both executables."
+# Everything from here runs in a child shell (scripts/signing-common.zsh), so a stop that is
+# not one of the check's own reported ones still ends with a FAILED line.
+check_main() {
+    mkdir -p "$work/signed" "$work/built"
+    unpack "$signed_input" "$work/signed" || fail "the signed input is not an archive or app of Display 16X."
+    unpack "$built_input" "$work/built" || fail "GitHub's build is not an archive or app of Display 16X."
+    signed="$work/signed/$APP_NAME"
+    built="$work/built/$APP_NAME"
+    signed_tool="$signed/Contents/MacOS/display16x"
+    [[ -f "$signed/Contents/MacOS/Display 16X" && -f "$signed_tool" ]] ||
+        fail "the signed app does not hold both executables."
 
-# What codesign says about each of the two signatures, kept for the answers below and
-# written to the log, never printed.
-details() {
-    local text
-    text="$(codesign -dvv "$1" 2>&1)" || true
-    print -r -- "" >> "$SIGNING_LOG"
-    print -r -- "\$ codesign -dvv ${(q-)1}" >> "$SIGNING_LOG"
-    print -r -- "$text" >> "$SIGNING_LOG"
-    print -r -- "$text"
-}
-app_details="$(details "$signed")"
-tool_details="$(details "$signed_tool")"
+    # What codesign says about each of the two signatures, kept for the answers below and
+    # written to the log, never printed.
+    details() {
+        local text
+        text="$(codesign -dvv "$1" 2>&1)" || true
+        print -r -- "" >> "$SIGNING_LOG"
+        print -r -- "\$ codesign -dvv ${(q-)1}" >> "$SIGNING_LOG"
+        print -r -- "$text" >> "$SIGNING_LOG"
+        print -r -- "$text"
+    }
+    app_details="$(details "$signed")"
+    tool_details="$(details "$signed_tool")"
 
-both() {
-    local pattern="$1"
-    grep -Eq "$pattern" <<< "$app_details" && grep -Eq "$pattern" <<< "$tool_details"
-}
+    both() {
+        local pattern="$1"
+        grep -Eq "$pattern" <<< "$app_details" && grep -Eq "$pattern" <<< "$tool_details"
+    }
 
-# Both signatures satisfy the Developer ID requirement (scripts/signing-common.zsh), which
-# codesign tests by the certificates' Apple fields, not by their names: any certificate can
-# be given any name.
-developer_id() {
-    quiet codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$signed" &&
-        quiet codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$signed_tool"
-}
+    # Both signatures satisfy the Developer ID requirement (scripts/signing-common.zsh), which
+    # codesign tests by the certificates' Apple fields, not by their names: any certificate can
+    # be given any name.
+    developer_id() {
+        quiet codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$signed" &&
+            quiet codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$signed_tool"
+    }
 
-no_get_task_allow() {
-    local code entitlements
-    for code in "$signed" "$signed_tool"; do
-        entitlements="$(codesign -d --entitlements - --xml "$code" 2>> "$SIGNING_LOG")" || return 1
-        entitlements="$(tr -d ' \t\r\n' <<< "$entitlements")"
-        [[ "$entitlements" != *'<key>com.apple.security.get-task-allow</key><true/>'* ]] || return 1
-    done
-}
+    no_get_task_allow() {
+        local code entitlements
+        for code in "$signed" "$signed_tool"; do
+            entitlements="$(codesign -d --entitlements - --xml "$code" 2>> "$SIGNING_LOG")" || return 1
+            entitlements="$(tr -d ' \t\r\n' <<< "$entitlements")"
+            [[ "$entitlements" != *'<key>com.apple.security.get-task-allow</key><true/>'* ]] || return 1
+        done
+    }
 
-# Where the size of the __LINKEDIT segment is written in a thin 64-bit Mach-O file: after the
-# 32-byte header and the load commands before it, 32 bytes into its own command.
-linkedit_vmsize_offset() {
-    local commands
-    commands="$(otool -l "$1" 2>> "$SIGNING_LOG")" || return 1
-    awk '
-        /^Load command [0-9]+$/ { if (seen) offset += size; seen = 1; next }
-        $1 == "cmdsize" { size = $2 }
-        $1 == "segname" && $2 == "__LINKEDIT" { print 32 + offset + 32; found = 1; exit }
-        END { if (!found) exit 1 }
-    ' <<< "$commands"
-}
+    # Where the size of the __LINKEDIT segment is written in a thin 64-bit Mach-O file: after the
+    # 32-byte header and the load commands before it, 32 bytes into its own command.
+    linkedit_vmsize_offset() {
+        local load_commands
+        load_commands="$(otool -l "$1" 2>> "$SIGNING_LOG")" || return 1
+        awk '
+            /^Load command [0-9]+$/ { if (seen) offset += size; seen = 1; next }
+            $1 == "cmdsize" { size = $2 }
+            $1 == "segname" && $2 == "__LINKEDIT" { print 32 + offset + 32; found = 1; exit }
+            END { if (!found) exit 1 }
+        ' <<< "$load_commands"
+    }
 
-# An executable of the signed app is GitHub's when both are the same bytes once their
-# signatures are removed, apart from the size of the __LINKEDIT segment in memory. codesign
-# grows that size when a larger signature needs room, and --remove-signature does not shrink
-# it back, so it is set to zero in both copies before they are compared. Measured on this
-# project's binaries: stripped copies with signatures of other sizes and options match
-# byte for byte apart from those 8 bytes.
-same_executable() {
-    local copy offset first=""
-    for copy in "$work/exe-built" "$work/exe-signed"; do rm -f "$copy"; done
-    cp "$1" "$work/exe-built"
-    cp "$2" "$work/exe-signed"
-    for copy in "$work/exe-built" "$work/exe-signed"; do
-        [[ "$(lipo -archs "$copy" 2>> "$SIGNING_LOG")" == arm64 ]] || return 1
-        quiet codesign --remove-signature "$copy" || return 1
-        offset="$(linkedit_vmsize_offset "$copy")" || return 1
-        if [[ -n "$first" && "$offset" != "$first" ]]; then
+    # An executable of the signed app is GitHub's when both are the same bytes once their
+    # signatures are removed, apart from the size of the __LINKEDIT segment in memory. codesign
+    # grows that size when a larger signature needs room, and --remove-signature does not shrink
+    # it back, so it is set to zero in both copies before they are compared. Measured on this
+    # project's binaries: stripped copies with signatures of other sizes and options match
+    # byte for byte apart from those 8 bytes.
+    same_executable() {
+        local copy offset first=""
+        for copy in "$work/exe-built" "$work/exe-signed"; do rm -f "$copy"; done
+        cp "$1" "$work/exe-built"
+        cp "$2" "$work/exe-signed"
+        for copy in "$work/exe-built" "$work/exe-signed"; do
+            [[ "$(lipo -archs "$copy" 2>> "$SIGNING_LOG")" == arm64 ]] || return 1
+            quiet codesign --remove-signature "$copy" || return 1
+            offset="$(linkedit_vmsize_offset "$copy")" || return 1
+            if [[ -n "$first" && "$offset" != "$first" ]]; then
+                return 1
+            fi
+            first="$offset"
+            dd if=/dev/zero of="$copy" bs=1 seek="$offset" count=8 conv=notrunc 2>> "$SIGNING_LOG"
+        done
+        cmp -s "$work/exe-built" "$work/exe-signed"
+    }
+
+    # The same files in both apps, apart from the signature's own: _CodeSignature, and the
+    # notarization ticket that stapler adds as Contents/CodeResources. The executables are
+    # compared without their signatures, everything else byte for byte.
+    same_build() {
+        local list_built list_signed file
+        list_built="$(cd "$built" && find . \( -type f -o -type l \) ! -path './Contents/_CodeSignature/*' ! -path './Contents/CodeResources' | LC_ALL=C sort)"
+        list_signed="$(cd "$signed" && find . \( -type f -o -type l \) ! -path './Contents/_CodeSignature/*' ! -path './Contents/CodeResources' | LC_ALL=C sort)"
+        if [[ "$list_built" != "$list_signed" ]]; then
+            note "the two apps hold different files"
             return 1
         fi
-        first="$offset"
-        dd if=/dev/zero of="$copy" bs=1 seek="$offset" count=8 conv=notrunc 2>> "$SIGNING_LOG"
-    done
-    cmp -s "$work/exe-built" "$work/exe-signed"
-}
+        for file in "${(@f)list_built}"; do
+            if [[ -L "$built/$file" || -L "$signed/$file" ]]; then
+                [[ -L "$built/$file" && -L "$signed/$file" && "$(readlink "$built/$file")" == "$(readlink "$signed/$file")" ]] || return 1
+            elif [[ "$file" == ./Contents/MacOS/* ]]; then
+                same_executable "$built/$file" "$signed/$file" || { note "differs: ${file#./}"; return 1; }
+            else
+                cmp -s "$built/$file" "$signed/$file" || { note "differs: ${file#./}"; return 1; }
+            fi
+        done
+    }
 
-# The same files in both apps, apart from the signature's own: _CodeSignature, and the
-# notarization ticket that stapler adds as Contents/CodeResources. The executables are
-# compared without their signatures, everything else byte for byte.
-same_build() {
-    local list_built list_signed file
-    list_built="$(cd "$built" && find . \( -type f -o -type l \) ! -path './Contents/_CodeSignature/*' ! -path './Contents/CodeResources' | LC_ALL=C sort)"
-    list_signed="$(cd "$signed" && find . \( -type f -o -type l \) ! -path './Contents/_CodeSignature/*' ! -path './Contents/CodeResources' | LC_ALL=C sort)"
-    if [[ "$list_built" != "$list_signed" ]]; then
-        note "the two apps hold different files"
-        return 1
+    identifiers() {
+        grep -qx "Identifier=$APP_ID" <<< "$app_details" && grep -qx "Identifier=$TOOL_ID" <<< "$tool_details"
+    }
+
+    result() {
+        "$@" && print 0 || print 1
+    }
+
+    # Whether the signed app is GitHub's build is decided first, from bytes alone. Only then is the
+    # signed command line tool run, for the private interfaces: a tool that is not GitHub's build
+    # is never run, and its interfaces answer is no.
+    same_answer="$(result same_build)"
+    if [[ "$same_answer" == 0 ]]; then
+        interfaces_answer="$(result quiet "$ROOT/scripts/check-hardened-runtime.sh" "$built" "$signed")"
+    else
+        note "not the same build as the one it was made from, so the signed tool was not run"
+        interfaces_answer=1
     fi
-    for file in "${(@f)list_built}"; do
-        if [[ -L "$built/$file" || -L "$signed/$file" ]]; then
-            [[ -L "$built/$file" && -L "$signed/$file" && "$(readlink "$built/$file")" == "$(readlink "$signed/$file")" ]] || return 1
-        elif [[ "$file" == ./Contents/MacOS/* ]]; then
-            same_executable "$built/$file" "$signed/$file" || { note "differs: ${file#./}"; return 1; }
-        else
-            cmp -s "$built/$file" "$signed/$file" || { note "differs: ${file#./}"; return 1; }
-        fi
-    done
+
+    answer "Signature verifies" "$(result quiet codesign --verify --deep --strict --verbose=2 "$signed")"
+    if [[ -n "$rehearsal" ]]; then
+        answer "Signed by a Developer ID Application identity" skip "a rehearsal is signed ad hoc"
+    else
+        answer "Signed by a Developer ID Application identity" "$(result developer_id)"
+    fi
+    answer "Hardened runtime on" "$(result both '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime')"
+    if [[ -n "$rehearsal" ]]; then
+        answer "Secure timestamp present" skip "a rehearsal is signed ad hoc"
+    else
+        answer "Secure timestamp present" "$(result both '^Timestamp=')"
+    fi
+    answer "No get-task-allow" "$(result no_get_task_allow)"
+    answer "Signing identifiers as expected" "$(result identifiers)"
+    answer "Same private interfaces under the hardened runtime" "$interfaces_answer"
+    if [[ -n "$rehearsal" ]]; then
+        answer "Ticket stapled" skip "a rehearsal is not notarized"
+        answer "Gatekeeper accepts" skip "a rehearsal is not notarized"
+    elif [[ -n "$unstapled" ]]; then
+        answer "Ticket stapled" skip "not notarized yet"
+        answer "Gatekeeper accepts" skip "not notarized yet"
+    else
+        answer "Ticket stapled" "$(result quiet xcrun stapler validate "$signed")"
+        answer "Gatekeeper accepts" "$(result quiet /usr/bin/syspolicy_check distribution "$signed")"
+    fi
+    answer "Same build as $built_name, apart from the signatures" "$same_answer"
+
+    print -r -- "Tool output: $(signing_shown_log)"
+    if (( SIGNING_NOES > 0 )); then
+        print -r -- "FAILED: $SIGNING_NOES answer(s) are no."
+        signing_record reported
+        exit 1
+    fi
+    print -r -- "Every answer checked is yes."
 }
 
-identifiers() {
-    grep -qx "Identifier=$APP_ID" <<< "$app_details" && grep -qx "Identifier=$TOOL_ID" <<< "$tool_details"
-}
-
-result() {
-    "$@" && print 0 || print 1
-}
-
-# Whether the signed app is GitHub's build is decided first, from bytes alone. Only then is the
-# signed command line tool run, for the private interfaces: a tool that is not GitHub's build
-# is never run, and its interfaces answer is no.
-same_answer="$(result same_build)"
-if [[ "$same_answer" == 0 ]]; then
-    interfaces_answer="$(result quiet "$ROOT/scripts/check-hardened-runtime.sh" "$built" "$signed")"
-else
-    note "not the same build as the one it was made from, so the signed tool was not run"
-    interfaces_answer=1
-fi
-
-answer "Signature verifies" "$(result quiet codesign --verify --deep --strict --verbose=2 "$signed")"
-if [[ -n "$rehearsal" ]]; then
-    answer "Signed by a Developer ID Application identity" skip "a rehearsal is signed ad hoc"
-else
-    answer "Signed by a Developer ID Application identity" "$(result developer_id)"
-fi
-answer "Hardened runtime on" "$(result both '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime')"
-if [[ -n "$rehearsal" ]]; then
-    answer "Secure timestamp present" skip "a rehearsal is signed ad hoc"
-else
-    answer "Secure timestamp present" "$(result both '^Timestamp=')"
-fi
-answer "No get-task-allow" "$(result no_get_task_allow)"
-answer "Signing identifiers as expected" "$(result identifiers)"
-answer "Same private interfaces under the hardened runtime" "$interfaces_answer"
-if [[ -n "$rehearsal" ]]; then
-    answer "Ticket stapled" skip "a rehearsal is not notarized"
-    answer "Gatekeeper accepts" skip "a rehearsal is not notarized"
-elif [[ -n "$unstapled" ]]; then
-    answer "Ticket stapled" skip "not notarized yet"
-    answer "Gatekeeper accepts" skip "not notarized yet"
-else
-    answer "Ticket stapled" "$(result quiet xcrun stapler validate "$signed")"
-    answer "Gatekeeper accepts" "$(result quiet /usr/bin/syspolicy_check distribution "$signed")"
-fi
-answer "Same build as $built_name, apart from the signatures" "$same_answer"
-
-print -r -- "Tool output: $(signing_shown_log)"
-if (( SIGNING_NOES > 0 )); then
-    print -r -- "FAILED: $SIGNING_NOES answer(s) are no."
-    exit 1
-fi
-print -r -- "Every answer checked is yes."
+signing_guarded "The check" "" check_main

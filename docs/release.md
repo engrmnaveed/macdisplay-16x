@@ -77,7 +77,7 @@ It works in `dist/sign-release/` and, in order:
 7. packs the stapled app again as `display16x-0.6.0-macos-arm64.zip` with its SHA-256 file, since a ZIP itself cannot be stapled, and answers every question again on that archive, unpacked as Homebrew unpacks it;
 8. **asks before it uploads** the archive to a draft release for `v0.6.0`. A draft is seen only by the repository's writers; Publish turns it into the release.
 
-It prints only its own lines: the questions it asks, yes or no answers, and one sentence when something stops it. What the tools say, such as codesign's and notarytool's output and Apple's notarization log, goes to a file under `~/Library/Logs/Display 16X signing/` that only you can read. The script names the file and prints nothing from it, because those tools print the team and the certificate's name. Keep that file to yourself: never paste it into an issue, a pull request or a chat.
+It prints only its own lines: the questions it asks, yes or no answers, and one sentence when something stops it. A stop that is not one of the script's own answers, such as an error in the script itself, still ends with one line, `FAILED: The script stopped on an error of its own, not on one of its answers.`, followed by whether anything had been sent to Apple by then and where the log is. What the tools say, such as codesign's and notarytool's output and Apple's notarization log, goes to a file under `~/Library/Logs/Display 16X signing/` that only you can read. The script names the file and prints nothing from it, because those tools print the team and the certificate's name. Keep that file to yourself: never paste it into an issue, a pull request or a chat.
 
 Run it again if anything went wrong after the upload: it replaces the draft's files. It never touches a published release.
 
@@ -134,7 +134,7 @@ It runs the cancelled job and the jobs after it again, keeps the jobs that passe
 | Signature verifies | The app and everything in it are signed and unchanged since | `codesign --verify --deep --strict` [codesign(1)] |
 | Signed by a Developer ID Application identity | Both executables are signed by a Developer ID Application certificate that Apple issued [S8] | `codesign --verify -R` with Apple's anchor and the Developer ID fields, `anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13]`: the issuer is Apple's Developer ID Certification Authority and the certificate is a Developer ID Application one [S8]. It tests the certificates' Apple fields, not their names, and prints nothing about them |
 | Hardened runtime on | Both executables carry the `runtime` flag, which notarization requires [S1] | `codesign -dvv` |
-| Secure timestamp present | Both signatures carry Apple's timestamp, which notarization requires [S1] | A `Timestamp=` line in `codesign -dvv`. **Verify** on the first signed run that a Developer ID signature shows it there |
+| Secure timestamp present | Both signatures carry Apple's timestamp, which notarization requires [S1] | A `Timestamp=` line in `codesign -dvv`, as a Developer ID signature showed on the first signed run, 18 December 2026 |
 | No get-task-allow | No executable lets a debugger attach, which a distribution build must not [S2] | `codesign -d --entitlements -` |
 | Signing identifiers as expected | The app is `com.16xbrains.macdisplay16x` and the tool `com.16xbrains.macdisplay16x.display16x`, the bundle ID it would have [S2] | `codesign -dvv` |
 | Same private interfaces under the hardened runtime | The private interfaces the app resolves at run time resolve the same in the signed tool as in GitHub's build | `scripts/check-hardened-runtime.sh`, which runs the signed tool. It runs only once "Same build" is yes; otherwise nothing is run and this answer is no |
@@ -143,13 +143,17 @@ It runs the cancelled job and the jobs after it again, keeps the jobs that passe
 | Gatekeeper accepts | macOS would run the app as downloaded: Gatekeeper, XProtect and the rest [syspolicy_check(1)] | `syspolicy_check distribution`. **Verify** on the first signed run that it exits 0 on an app it accepts; its manual does not say |
 | Same build as GitHub's, apart from the signatures | Every file but the signature's own is GitHub's, byte for byte, and both executables are GitHub's once their signatures are removed | See below |
 
-**How "same build" is decided.** It is decided first, from the files' bytes alone, before anything in the signed archive is run. Removing both signatures with `codesign --remove-signature` does not always give the same bytes. When a larger signature, such as a Developer ID one with its certificates, needs more room, codesign grows the size the `__LINKEDIT` segment takes in memory, and removing the signature does not shrink it back. So the check removes both signatures, sets that one 8-byte field to zero in both copies, and then wants them identical. Measured on this project's own binaries: copies signed ad hoc with other options, identifiers, requirements and signature sizes matched GitHub's this way, byte for byte apart from that field, and a changed byte anywhere else is refused (`scripts/test-signing`). The `_CodeSignature` folder, and the ticket that stapling adds as `Contents/CodeResources`, are left out of the comparison. **Verify** on the first signed run that a stapled app adds no other file.
+**How "same build" is decided.** It is decided first, from the files' bytes alone, before anything in the signed archive is run. Removing both signatures with `codesign --remove-signature` does not always give the same bytes. When a larger signature, such as a Developer ID one with its certificates, needs more room, codesign grows the size the `__LINKEDIT` segment takes in memory, and removing the signature does not shrink it back. So the check removes both signatures, sets that one 8-byte field to zero in both copies, and then wants them identical. Measured on this project's own binaries: copies signed ad hoc with other options, identifiers, requirements and signature sizes matched GitHub's this way, byte for byte apart from that field, and a changed byte anywhere else is refused (`scripts/test-signing`). A Developer ID signature matched the same way on the first signed run, 18 December 2026. The `_CodeSignature` folder, and the ticket that stapling adds as `Contents/CodeResources`, are left out of the comparison. **Verify** on the first signed run that a stapled app adds no other file.
 
 `not checked` appears in two places only: a rehearsal, which is signed ad hoc and never notarized, and the check right after signing, before the app has been notarized.
 
 ## When notarization fails
 
-The script prints `Notarization accepted: no` and stops. Nothing was uploaded, and nothing on GitHub changed.
+The script prints `Notarization accepted: no` and stops, with one of these lines. Nothing was uploaded, and nothing on GitHub changed.
+
+- `Apple did not accept the app.` Apple answered Invalid or Rejected: follow the steps below.
+- `Apple had not answered within 30 minutes.` The script waits that long, and then notarytool ends while Apple goes on with the submission [notarytool(1)]. Run the script again later; it signs and sends a fresh copy, and Apple's answer to the first one no longer matters.
+- `notarytool's answer could not be read as Accepted, Invalid or Rejected.` notarytool stopped before Apple answered, for example because the profile's credentials were refused or the network went away, or its answer and Apple's log disagree. The log says which; fix that and run the script again.
 
 1. Open the log the script named. Its notarization part is Apple's own JSON log of the submission, with an `issues` list. It is private: read it yourself, and do not paste it anywhere.
 2. Apple's [Resolving common notarization issues](https://developer.apple.com/documentation/security/resolving-common-notarization-issues) [S3] explains each kind of issue. The answers above already rule out the most common: no Developer ID, no hardened runtime, no secure timestamp, get-task-allow.
@@ -227,13 +231,20 @@ scripts/sign-release --rehearse release 0.6.0 dist/display16x-0.6.0-macos-arm64.
 scripts/test-signing
 ```
 
-`test-signing`, which CI runs on every build, does the self-test and the rehearsed release, then makes sure the check says no to a changed file, a changed executable, get-task-allow, no hardened runtime and AppleDouble files, and yes to a larger signature.
+In a rehearsal, made-up answers in the shape of notarytool's stand in for Apple's ([scripts/fixtures/notary](../scripts/fixtures/notary)), so every line of notarization but the three calls to Apple runs: reading the answer and Apple's log, the answer's line, and what follows stapling. `DISPLAY16X_REHEARSAL_NOTARY` picks the answer: `accepted` (the default), `invalid`, `in-progress`, `unreadable`, or `disagree`, an accepted answer whose log says Invalid. A real run never reads it.
 
-**What only the owner's first signed runs can show**, because no rehearsal reaches it:
+`test-signing`, which CI runs on every build:
 
-- finding the identity in the keychain, `security find-identity` and, with two certificates, `security find-certificate` with `openssl`,
-- the secure timestamp, and that `codesign -dvv` shows it as `Timestamp=`,
-- `notarytool submit` with the profile, its JSON answer, and `notarytool log`,
+- runs the self-test and the rehearsed release;
+- rehearses notarization with each made-up answer, and makes sure only an accepted one goes on to an archive;
+- checks that no script sets a name zsh already has, such as `status`, `path` or `commands`;
+- checks that a stop the scripts do not report themselves ends with one FAILED line, including the first signed run's own bug put back into a copy of the script;
+- makes sure the check says no to a changed file, a changed executable, get-task-allow, no hardened runtime and AppleDouble files, and yes to a larger signature.
+
+**What only the owner's signed runs can show**, because no rehearsal reaches it. The first one, `scripts/sign-release notarize` on 18 December 2026, found the identity from the Team ID and the kind, and answered yes to the requirement, the secure timestamp and "same build" on a real Developer ID signature; it then stopped on a bug of the script's own right after Apple's answer, since fixed. Still to be seen:
+
+- with two certificates of the team, choosing between them with `security find-certificate` and `openssl`,
+- `notarytool submit` with the profile and `notarytool log`, and the key names `id` and `status` in notarytool's JSON answer, which Apple's pages do not show (the rehearsal reads made-up answers that use them),
 - `stapler staple` and `stapler validate`,
 - `syspolicy_check distribution`,
 - finding the Release run of a tag, downloading its artifact, and making or updating the draft release,
