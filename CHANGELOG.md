@@ -16,7 +16,8 @@ The first release signed with a Developer ID and notarized by Apple. The app its
 ### What was checked
 
 - On an Apple M5 Pro Mac with macOS 27.2.1: a build of 0.5.3, signed with the Developer ID by the same steps as this release, was accepted by Apple's notary service, had the ticket stapled, and was accepted by Gatekeeper's check (`syspolicy_check`), with its executables still the same as the unsigned build's apart from their signatures. This release's own app is signed and checked the same way before it is published.
-- Under the hardened runtime, the menu bar app started with its settings, wrote brightness on the built-in display, and took the brightness key. That ran with the built-in display alone: brightness, contrast and volume on an external monitor, the administrator prompt, virtual screens, HDR and color, and sleep and wake have not yet been tried under the hardened runtime.
+- Under the hardened runtime, the menu bar app started with its settings, wrote brightness on the built-in display, and took the brightness key.
+- The Developer ID signed copy of 0.5.3, opened with a monitor attached, worked for the monitor's brightness slider and for the brightness keys, once the Accessibility permission had been given to it, as the developer reports. Not yet tried under this signature: contrast, the volume keys on a monitor, a mode change with its revert, HDR and color, sleep and wake, the administrator prompt, and virtual screens.
 - Not yet seen: what macOS and Homebrew show at the first update from an ad hoc version to this one.
 
 ### For developers

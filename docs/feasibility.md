@@ -1160,7 +1160,18 @@ What its lines show:
   - It is the same build as the unsigned one apart from the signatures, so stapling added no file but those the comparison leaves out.
 - Nothing was uploaded to GitHub.
 
-What its lines do not show: whether the `id` key of notarytool's answer was read and Apple's log fetched, since the script goes on to "accepted" without them. Not yet done: opening the stapled app, with a monitor or without. Never run yet: downloading GitHub's build of a tag, the draft release, Publish's Developer ID steps, and choosing between two certificates of the team.
+What its lines do not show: whether the `id` key of notarytool's answer was read and Apple's log fetched, since the script goes on to "accepted" without them. Never run yet: downloading GitHub's build of a tag, the draft release, Publish's Developer ID steps, and choosing between two certificates of the team.
+
+**The stapled app, opened by the owner** (18 December 2026, with a monitor attached; reported to the planning session, not seen by an agent). He was asked to try two things. One was the monitor's brightness slider. The other was the brightness keys, after removing the old Display 16X entry under Accessibility and giving the permission to this copy. His report: "yes it works". So the brightness slider and the brightness keys on a monitor work under a Developer ID signature with the hardened runtime, as the owner reports it. He did not say which monitor or connection.
+
+Not reported separately, so still not seen under that signature:
+- contrast;
+- the volume keys on a monitor;
+- a mode change with its revert;
+- HDR and color;
+- sleep and wake;
+- the administrator prompt;
+- virtual screens.
 
 ## Running the probes
 
