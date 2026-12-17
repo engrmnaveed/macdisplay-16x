@@ -34,6 +34,11 @@ jobs:
       - name: No real device identifiers
         run: scripts/check-identifiers.sh
 
+      # No certificate, key, profile, local signing settings or Team ID in a tracked file or in
+      # the message of the commit checked out. It names the place, never the value.
+      - name: No signing material
+        run: scripts/check-signing-material
+
       - name: Build
         run: swift build
 
@@ -75,6 +80,14 @@ jobs:
           codesign --verify --strict --verbose=2 "$unpacked/Display 16X.app"
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
 
+      # scripts/sign-release and scripts/check-signed-archive, rehearsed on this build: signed
+      # ad hoc with the hardened runtime, with no Developer ID, no Apple and no GitHub. The check
+      # must also say no to a changed file, a changed executable, get-task-allow, no hardened
+      # runtime and AppleDouble files.
+      - name: Release signing, rehearsed
+        timeout-minutes: 5
+        run: scripts/test-signing "$ARCHIVE"
+
       - name: Homebrew cask
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -85,7 +98,7 @@ jobs:
           brew tap-new --no-git local/display16x-ci
           tap="$(brew --repository local/display16x-ci)"
           mkdir -p "$tap/Casks"
-          for signing in developer-id certificate adhoc; do
+          for signing in developer-id adhoc; do
             echo "Cask for a release signed with: $signing"
             scripts/render-cask "$(cat scripts/release-version)" "$digest" "$signing" > "$tap/Casks/display16x.rb"
             brew style local/display16x-ci/display16x

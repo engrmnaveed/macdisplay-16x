@@ -1083,6 +1083,38 @@ Checks for a later round, in this order, each with the owner at the desk:
 - **Lenovo's data sheet gives 350 nits** for the P32p-20 (PSREF). The app now carries the makers' figures for about 50 well-known models, matched by the EDID's maker code and model name.
 - Not checked: whether the Lenovo's EDID on DisplayPort or USB-C carries HDR metadata. Changing the connection is outside this check.
 
+## 17 December 2026 · Release signing · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+
+### The menu bar app under the hardened runtime (evening, the owner at the desk)
+
+Run by the planning session with the owner. The build was `main` at `165f019`, packaged with `DISPLAY16X_HARDENED_RUNTIME=1 scripts/package-macos.sh`: ad hoc signed with the hardened runtime and no entitlements, and the running process showed `flags=0x10002(adhoc,runtime)`. It ran as the owner's copy, with the standard settings folder, on this MacBook with only its built-in display attached.
+
+What held:
+
+- It started, and answered the command line tool within a second.
+- It read the settings and the four displays they know.
+- The same thirteen private-interface lines resolved as in the released 0.5.3 tool.
+- A brightness write on the built-in display through the app, from 0.625 to 0.600 and back, was confirmed.
+- After the owner granted Accessibility, the app logged "Key capture started." without a restart, then "Brightness up key changed Built-in Retina Display."
+- It quit normally. Started again, it had Accessibility and was listening at once.
+- No crash report from the app.
+
+Not checked in this trial:
+
+- any external monitor, so DDC through the hardened app has not run;
+- the volume keys on a monitor;
+- the administrator prompt, since scaling through overrides is off in the owner's settings;
+- virtual screens, HDR and the color controls;
+- sleep and wake.
+
+The first release signed with the Developer ID runs with the hardened runtime too, and is the next chance to see these.
+
+### Removing a signature (scripts/check-signed-archive)
+
+Measured on this project's own binaries, the app's executable and `display16x`, both arm64. A copy re-signed ad hoc with other options was compared with GitHub's build, both with their signatures removed by `codesign --remove-signature`. The options tried were the hardened runtime, another identifier, and a larger designated requirement. The two were byte for byte the same.
+
+With a much larger signature (`--pagesize 4096`), 2 bytes differed. They are the `vmsize` of the `__LINKEDIT` segment command, which codesign grows, page-rounded, when the signature needs room. `--remove-signature` does not shrink it back. Setting that 8-byte field to zero in both copies made them identical again. A Developer ID signature carries certificates and is larger than an ad hoc one, so the check allows that field and nothing else. Not yet measured with a Developer ID signature itself.
+
 ## Running the probes
 
 The hardware report is part of the command line tool. It is read-only and needs no app:

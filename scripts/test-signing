@@ -1,0 +1,182 @@
+#!/bin/zsh
+# Rehearses the release signing scripts on a packaged build, with no Developer ID, no Apple and
+# no GitHub, and checks that scripts/check-signed-archive says no where it must. CI runs it
+# after the release archive is made.
+#
+#   scripts/test-signing [ZIP]     ZIP is dist/display16x-X.Y.Z-macos-arm64.zip by default
+#
+# What it cannot reach: finding the identity in a keychain, the secure timestamp,
+# notarization, stapling, Gatekeeper and GitHub. docs/release.md lists those lines.
+set -euo pipefail
+
+ROOT="${0:A:h:h}"
+cd "$ROOT"
+source scripts/signing-common.zsh
+
+version="$(<scripts/release-version)"
+zip="${1:-dist/display16x-$version-macos-arm64.zip}"
+[[ -f "$zip" && -f "$zip.sha256" ]] || { print -u2 "test-signing: $zip and its .sha256 are needed. Run scripts/archive-macos.sh first."; exit 1; }
+zip="${zip:A}"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/display16x-test-signing.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+export DISPLAY16X_SIGNING_LOG="$work/signing.log"
+: > "$DISPLAY16X_SIGNING_LOG"
+problems=0
+
+say() {
+    print -r -- "$*"
+}
+
+# Runs the check and keeps its answers; the status is the check's.
+answers() {
+    scripts/check-signed-archive --rehearsal "$@" > "$work/answers.txt" 2>&1
+}
+
+# The check must stop with "<question>: no".
+expect_no() {
+    local label="$1" question="$2"; shift 2
+    if answers "$@"; then
+        say "test-signing: $label: the check passed, and it must not"
+        problems=$(( problems + 1 ))
+    elif ! grep -qx "$question: no" "$work/answers.txt"; then
+        say "test-signing: $label: no \"$question: no\" answer"
+        problems=$(( problems + 1 ))
+    else
+        say "As expected, no for $label."
+    fi
+}
+
+# An app signed as scripts/sign-release --rehearse signs it.
+signed_copy() {
+    local app="$1"
+    rm -rf "$app"
+    ditto -x -k "$zip" "${app:h}"
+    codesign --force --sign - --options runtime --timestamp=none \
+        --identifier com.16xbrains.macdisplay16x.display16x "$app/Contents/MacOS/display16x" 2>> "$DISPLAY16X_SIGNING_LOG"
+    codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+}
+
+say "Settings and identity choice:"
+scripts/sign-release --self-test
+
+say "The release steps, rehearsed:"
+unset DISPLAY16X_SIGNING_LOG
+scripts/sign-release --rehearse release "$version" "$zip"
+export DISPLAY16X_SIGNING_LOG="$work/signing.log"
+
+mkdir -p "$work/case"
+app="$work/case/Display 16X.app"
+
+say "Cases the check must refuse:"
+signed_copy "$app"
+plutil -replace CFBundleVersion -string 1 "$app/Contents/Info.plist"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+expect_no "a changed Info.plist" "Same build as GitHub's, apart from the signatures" "$app" "$zip"
+
+signed_copy "$app"
+tool="$app/Contents/MacOS/display16x"
+# The tool's Mach-O UUID, changed, then signed again as a whole. The check runs the tool, so
+# the change is to bytes that are never executed: a changed instruction would crash it (the
+# first version of this test changed one in __text and left a crash report at every run).
+# The UUID sits 8 bytes into its LC_UUID command, after the 32-byte header and the commands
+# before it.
+offset="$(otool -l "$tool" | awk '
+    /^Load command [0-9]+$/ { if (seen) offset += size; seen = 1; next }
+    $1 == "cmdsize" { size = $2 }
+    $1 == "cmd" && $2 == "LC_UUID" { print 32 + offset + 8; exit }
+')"
+[[ "$offset" =~ '^[0-9]+$' ]] || { say "test-signing: the tool has no LC_UUID"; exit 1; }
+printf '\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a\x5a' |
+    dd of="$tool" bs=1 seek="$offset" count=16 conv=notrunc 2>/dev/null
+codesign --force --sign - --options runtime --timestamp=none \
+    --identifier com.16xbrains.macdisplay16x.display16x "$tool" 2>> "$DISPLAY16X_SIGNING_LOG"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+expect_no "a changed executable" "Same build as GitHub's, apart from the signatures" "$app" "$zip"
+
+signed_copy "$app"
+print -r -- '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>com.apple.security.get-task-allow</key><true/></dict></plist>' > "$work/debug.plist"
+codesign --force --sign - --options runtime --timestamp=none --entitlements "$work/debug.plist" "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+expect_no "get-task-allow" "No get-task-allow" "$app" "$zip"
+
+signed_copy "$app"
+codesign --force --sign - --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+expect_no "an app without the hardened runtime" "Hardened runtime on" "$app" "$zip"
+
+signed_copy "$app"
+mkdir -p "$work/double"
+xattr -w com.example.test yes "$app/Contents/Info.plist"
+ditto -c -k --keepParent "$app" "$work/double/with-appledouble.zip"
+if answers "$work/double/with-appledouble.zip" "$zip"; then
+    say "test-signing: an archive with AppleDouble files: the check passed, and it must not"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, no for an archive with AppleDouble files."
+fi
+xattr -c "$app/Contents/Info.plist"
+
+# The check must never run a signed tool that is not GitHub's build. In its place goes a
+# small program that only leaves a file behind when it runs; first it is run once to show
+# that it does, then the check must answer no and leave no file.
+signed_copy "$app"
+print -r -- '#include <stdio.h>
+#include <stdlib.h>
+int main(void) {
+    const char *marker = getenv("DISPLAY16X_TEST_MARKER");
+    if (marker) { FILE *f = fopen(marker, "w"); if (f) fclose(f); }
+    return 0;
+}' > "$work/marker.c"
+cc -arch arm64 -o "$work/marker" "$work/marker.c"
+export DISPLAY16X_TEST_MARKER="$work/ran"
+"$work/marker"
+if [[ ! -f "$DISPLAY16X_TEST_MARKER" ]]; then
+    say "test-signing: the marker program left no file, so it cannot show whether it ran"
+    problems=$(( problems + 1 ))
+fi
+rm -f "$DISPLAY16X_TEST_MARKER"
+cp "$work/marker" "$tool"
+codesign --force --sign - --options runtime --timestamp=none \
+    --identifier com.16xbrains.macdisplay16x.display16x "$tool" 2>> "$DISPLAY16X_SIGNING_LOG"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+expect_no "another executable" "Same build as GitHub's, apart from the signatures" "$app" "$zip"
+if ! grep -qx "Same private interfaces under the hardened runtime: no" "$work/answers.txt"; then
+    say "test-signing: another executable: its interfaces were not answered no"
+    problems=$(( problems + 1 ))
+fi
+if [[ -e "$DISPLAY16X_TEST_MARKER" ]]; then
+    say "test-signing: another executable: the check ran it, and it must not"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, the check did not run another executable."
+fi
+unset DISPLAY16X_TEST_MARKER
+
+# A build signed ad hoc must fail the Developer ID requirement the check uses.
+signed_copy "$app"
+if codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$app" 2>> "$DISPLAY16X_SIGNING_LOG"; then
+    say "test-signing: an ad hoc app satisfies the Developer ID requirement, and it must not"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, an ad hoc app fails the Developer ID requirement."
+fi
+
+say "A case the check must accept:"
+# A larger signature than ad hoc, such as a Developer ID one with its certificates, can make
+# codesign grow the __LINKEDIT segment. The check allows that and nothing else.
+signed_copy "$app"
+codesign --force --sign - --options runtime --timestamp=none --pagesize 4096 \
+    --identifier com.16xbrains.macdisplay16x.display16x "$tool" 2>> "$DISPLAY16X_SIGNING_LOG"
+codesign --force --sign - --options runtime --timestamp=none --pagesize 4096 "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+if answers "$app" "$zip"; then
+    say "As expected, yes for a larger signature."
+else
+    say "test-signing: a larger signature: the check refused it"
+    sed 's/^/  /' "$work/answers.txt"
+    problems=$(( problems + 1 ))
+fi
+
+if (( problems > 0 )); then
+    say "FAILED: $problems signing test(s)."
+    exit 1
+fi
+say "The signing scripts rehearse cleanly, and the check refuses what it must."

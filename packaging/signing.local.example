@@ -1,0 +1,23 @@
+# Signing settings for scripts/sign-release, the script that signs a release with a
+# Developer ID and has Apple notarize it. Only the person who holds the Developer ID needs
+# them. Every other build, test and package runs without them, ad hoc signed.
+#
+# To use them, copy this file and fill in the copy:
+#
+#     cp packaging/signing.local.example packaging/signing.local
+#
+# git ignores packaging/signing.local, and scripts/check-signing-material fails if it, or the
+# Team ID in it, is ever committed. scripts/sign-release reads this format and nothing else:
+# one KEY=value per line, # for a comment. The file is read, never run.
+
+# The ten capital letters and digits of the team, from the Membership details page of the
+# Apple developer account. Never written anywhere else in the repository.
+DISPLAY16X_TEAM_ID=
+
+# The kind of certificate to sign with. A release is signed with this kind only.
+DISPLAY16X_IDENTITY_KIND=Developer ID Application
+
+# The name of the notarytool keychain profile, chosen when it was stored with
+# "xcrun notarytool store-credentials <name>", for example 16xbrains-notary. The name is not
+# a secret; the credentials stay in the keychain.
+DISPLAY16X_NOTARY_PROFILE=

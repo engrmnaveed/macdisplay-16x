@@ -1,7 +1,19 @@
 name: Release
 
-# Pushing a tag vX.Y.Z that matches scripts/release-version builds, signs and publishes
-# that version. docs/release.md is the runbook.
+# Pushing a tag vX.Y.Z that matches scripts/release-version builds that version, waits for the
+# owner's approval and publishes it. docs/release.md is the runbook.
+#
+# GitHub builds, the owner signs. The build job keeps GitHub's build, ad hoc signed, as this
+# run's artifact. On the Mac that holds the Developer ID, the owner runs
+# "scripts/sign-release release X.Y.Z": it signs that very build, has Apple notarize it, and
+# uploads it to a draft release for the tag. Then he approves Publish, which checks the signed
+# archive against GitHub's build on a Mac runner and publishes it. No signing secret, no
+# certificate and no notarization credential is in this repository or its settings.
+#
+# A repository with no Developer ID can release ad hoc instead, by setting the repository
+# variable RELEASE_SIGNING to adhoc. Publish then publishes GitHub's build as it is, and says
+# so in a warning. Without that variable, a release is a Developer ID release, and Publish
+# stops when no signed archive is staged: it never falls back to ad hoc on its own.
 
 on:
   push:
@@ -19,11 +31,13 @@ jobs:
     name: Tag matches scripts/release-version
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      RELEASE_SIGNING: ${{ vars.RELEASE_SIGNING }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The tag, the version file and the changelog agree
+      - name: The tag, the version file, the changelog and the signing route agree
         run: |
           version="$(cat scripts/release-version)"
           if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
@@ -34,6 +48,13 @@ jobs:
             echo "::error::CHANGELOG.md has no '## $version' section."
             exit 1
           fi
+          case "${RELEASE_SIGNING:-developer-id}" in
+            developer-id|adhoc) ;;
+            *)
+              echo "::error::The repository variable RELEASE_SIGNING is '$RELEASE_SIGNING'. Leave it unset for a Developer ID release, or set it to adhoc."
+              exit 1
+              ;;
+          esac
 
   checks:
     name: Same checks as CI
@@ -41,19 +62,12 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   build:
-    name: Package, sign and archive
+    name: Build and archive
     needs: checks
     runs-on: macos-latest
     timeout-minutes: 45
-    # Holds the signing secrets. The level follows from which secrets exist, see
-    # docs/release.md: Developer ID with notarization, the project certificate, or ad hoc.
-    environment: release-signing
-    outputs:
-      signing: ${{ steps.sign.outputs.signing }}
-      changed_from: ${{ steps.signer.outputs.changed_from }}
     env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+      SIGNING: ${{ vars.RELEASE_SIGNING || 'developer-id' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,179 +83,27 @@ jobs:
           fi
           echo "Build number: $(git rev-list --count HEAD)"
 
-      - name: Package, sign and archive
-        id: sign
-        env:
-          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      # Ad hoc signed, as every build is here. The Developer ID signature is added on the
+      # owner's Mac, to this very build.
+      - name: Package and archive
         run: |
-          if [[ -z "$MACOS_CERTIFICATE_BASE64" ]]; then
-            if [[ -n "$APPLE_API_KEY_BASE64" ]]; then
-              echo "::error::The notary key is set but there is no certificate to sign with. Set MACOS_CERTIFICATE_BASE64, or remove APPLE_API_KEY_BASE64."
-              exit 1
-            fi
-            signing=adhoc
-          elif [[ -n "$APPLE_API_KEY_BASE64" ]]; then
-            signing=developer-id
-          else
-            signing=certificate
-          fi
-          echo "Signing level: $signing"
-
-          umask 077
-          signing_dir="$(mktemp -d "$RUNNER_TEMP/display16x-signing.XXXXXX")"
-          keychain="$signing_dir/release.keychain-db"
-          cleanup() {
-            security delete-keychain "$keychain" 2>/dev/null || true
-            rm -rf "$signing_dir"
-          }
-          trap cleanup EXIT
-
-          if [[ "$signing" != adhoc ]]; then
-            : "${MACOS_CERTIFICATE_PASSWORD:?Missing MACOS_CERTIFICATE_PASSWORD for the certificate.}"
-            : "${MACOS_SIGN_IDENTITY:?Missing MACOS_SIGN_IDENTITY, the certificate identity to sign with.}"
-            certificate="$signing_dir/certificate.p12"
-            printf '%s' "$MACOS_CERTIFICATE_BASE64" | base64 --decode > "$certificate"
-            keychain_password="$(openssl rand -hex 32)"
-            security create-keychain -p "$keychain_password" "$keychain"
-            security set-keychain-settings -lut 3600 "$keychain"
-            security unlock-keychain -p "$keychain_password" "$keychain"
-            security import "$certificate" -P "$MACOS_CERTIFICATE_PASSWORD" \
-              -T /usr/bin/codesign -f pkcs12 -k "$keychain"
-            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
-            rm -f "$certificate"
-          fi
-          unset MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD
-
-          case "$signing" in
-            developer-id)
-              if [[ "$MACOS_SIGN_IDENTITY" != "Developer ID Application: "* ]]; then
-                echo "::error::Notarization needs a Developer ID Application identity in MACOS_SIGN_IDENTITY. For a project certificate, remove the APPLE_API_KEY secrets."
-                exit 1
-              fi
-              : "${APPLE_API_KEY_ID:?Missing APPLE_API_KEY_ID.}"
-              : "${APPLE_API_ISSUER:?Missing APPLE_API_ISSUER.}"
-              export APPLE_API_KEY_PATH="$signing_dir/AuthKey_$APPLE_API_KEY_ID.p8"
-              printf '%s' "$APPLE_API_KEY_BASE64" | base64 --decode > "$APPLE_API_KEY_PATH"
-              unset APPLE_API_KEY_BASE64
-              # codesign finds the Developer ID and Apple's intermediate certificates
-              # through the search list, as in GitHub's guide for macOS runners.
-              security list-keychains -d user -s "$keychain"
-              scripts/package-macos.sh
-              # Signs a copy with the hardened runtime, checks the private interfaces
-              # still resolve, notarizes, staples and archives it.
-              archive="$(scripts/notarize-macos.sh)"
-              ;;
-            certificate)
-              # Signs from the keychain file directly, leaving the search list alone.
-              DISPLAY16X_SIGN_IDENTITY="$MACOS_SIGN_IDENTITY" DISPLAY16X_SIGN_KEYCHAIN="$keychain" \
-                scripts/package-macos.sh
-              archive="$(scripts/archive-macos.sh)"
-              ;;
-            adhoc)
-              echo "::warning::release-signing holds no certificate, so this release is ad hoc signed instead of with the project certificate (decision 12). Users will have to allow the first launch and grant Accessibility again after the update."
-              scripts/package-macos.sh
-              archive="$(scripts/archive-macos.sh)"
-              ;;
-          esac
+          scripts/package-macos.sh
+          scripts/check-version.sh
+          archive="$(scripts/archive-macos.sh)"
           (cd dist && shasum -a 256 -c "$(basename "$archive").sha256")
-          echo "signing=$signing" >> "$GITHUB_OUTPUT"
-          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
-          echo "SIGNING=$signing" >> "$GITHUB_ENV"
-
-      - name: Check the archive as Homebrew unpacks it
-        run: |
-          unpacked="$(mktemp -d "$RUNNER_TEMP/display16x-unzip.XXXXXX")"
-          unzip -qq "$ARCHIVE" -d "$unpacked"
-          app="$unpacked/Display 16X.app"
-          codesign --verify --strict --verbose=2 "$app"
-          scripts/check-version.sh "$app"
-          # The cask's caveats and the release notes follow the signing level, so read the
-          # level back from the signed app and stop if it is not the one this job meant.
-          signature="$(codesign -dv "$app" 2>&1)"
-          if grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*adhoc' <<< "$signature"; then
-            signed_as=adhoc
-          elif xcrun stapler validate "$app" > /dev/null 2>&1; then
-            signed_as=developer-id
-          else
-            signed_as=certificate
-          fi
-          if [[ "$signed_as" != "$SIGNING" ]]; then
-            echo "::error::The archive is signed as $signed_as, but this job meant $SIGNING. The cask and the notes would describe the wrong level."
-            exit 1
-          fi
-          if [[ "$SIGNING" == developer-id ]]; then
-            spctl --assess --type execute --verbose "$app"
-          fi
-          requirement="$(codesign -d -r- "$app" 2>&1 | sed -n 's/^\(# \)\{0,1\}designated => //p')"
-          echo "REQUIREMENT=$requirement" >> "$GITHUB_ENV"
-          echo "UNPACKED_APP=$app" >> "$GITHUB_ENV"
+          version="$(cat scripts/release-version)"
           {
-            echo "### Display 16X $GITHUB_REF_NAME"
+            echo "### Display 16X $GITHUB_REF_NAME: GitHub's build"
             echo
-            echo "- Signing level: \`$SIGNING\`, read back from the signed app"
-            echo "- Designated requirement: \`$requirement\`"
-            echo "- SHA-256: \`$(cut -d ' ' -f 1 "$ARCHIVE.sha256")\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # The app as users get it, signed and unpacked, started the way the smoke test starts
-      # CI's own build: in safe mode, with a settings folder of its own, for a few seconds.
-      # The release signature and the hardened runtime are the differences a crash could hide
-      # behind. The app is given no token.
-      - name: Start the signed app
-        timeout-minutes: 3
-        env:
-          GH_TOKEN: ''
-        run: scripts/start-check.sh "$UNPACKED_APP"
-
-      # The Accessibility grant and Homebrew's first-launch approval both follow the
-      # designated requirement. Say so before publishing when this release breaks them.
-      - name: Same signer as the last release
-        id: signer
-        run: |
-          # The nearest version below this one, read from tag names on standard input.
-          below() {
-            { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; echo "$GITHUB_REF_NAME"; } | sed 's/^v//' |
-              sort -t. -k1,1n -k2,2n -k3,3n -u |
-              awk -v this="${GITHUB_REF_NAME#v}" '$0 == this { if (last != "") print "v" last; exit } { last = $0 }'
-          }
-          previous="$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | below)"
-          # A tag below this one with no release is a run that waits for approval, or was rejected.
-          tagged="$(gh api "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' | below)"
-          if [[ -n "$tagged" && "$tagged" != "$previous" ]]; then
-            message="$tagged is tagged but has no published release, so this release is compared with ${previous:-no earlier release}. The two can be approved in either order: the higher version stays the latest release and keeps the tap."
-            level=notice
-            if [[ "$SIGNING" != adhoc ]]; then
-              message="$message If $tagged is published and signed differently from this release, these notes do not tell its users that the update costs them the Accessibility grant. Add that by editing the notes, as docs/release.md describes."
-              level=warning
+            echo "- SHA-256: \`$(cut -d ' ' -f 1 "$archive.sha256")\`"
+            if [[ "$SIGNING" == adhoc ]]; then
+              echo "- **Ad hoc release:** the repository variable RELEASE_SIGNING is \`adhoc\`, so Publish publishes this build as it is, ad hoc signed."
+            else
+              echo "- **Next:** on the Mac that holds the Developer ID, run \`scripts/sign-release release $version\`. It signs this build, has Apple notarize it and stages it on a draft release. Then approve **Publish**, which stops if nothing is staged."
             fi
-            echo "::$level::$message"
-            echo "- **Earlier version not published:** $message" >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [[ -z "$previous" ]]; then
-            echo "No earlier release to compare with."
-            exit 0
-          fi
-          old="$(mktemp -d "$RUNNER_TEMP/display16x-previous.XXXXXX")"
-          gh release download "$previous" --pattern 'display16x-*-macos-arm64.zip' --dir "$old"
-          unzip -qq "$old"/display16x-*-macos-arm64.zip -d "$old/app"
-          old_requirement="$(codesign -d -r- "$old/app/Display 16X.app" 2>&1 | sed -n 's/^\(# \)\{0,1\}designated => //p')"
-          if [[ "$old_requirement" == cdhash* ]]; then
-            echo "$previous was ad hoc signed, so its users grant Accessibility again with this update in any case."
-            echo "- $previous was ad hoc signed, so updating from it costs users the Accessibility grant. The release notes say so." >> "$GITHUB_STEP_SUMMARY"
-            # The release notes tell those users, unless this release is ad hoc too and says it anyway.
-            echo "changed_from=$previous" >> "$GITHUB_OUTPUT"
-          elif codesign --verify -R="$old_requirement" "$UNPACKED_APP"; then
-            echo "This release satisfies the designated requirement of $previous. The Accessibility grant and Homebrew's approval carry over."
-          else
-            message="This release does not satisfy the designated requirement of $previous ($old_requirement). Users will have to grant Accessibility again, and Homebrew will not carry their first-launch approval over."
-            echo "::warning::$message"
-            echo "- **Signer changed:** $message" >> "$GITHUB_STEP_SUMMARY"
-            echo "changed_from=$previous" >> "$GITHUB_OUTPUT"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SIGNING" == adhoc ]]; then
+            echo "::warning::RELEASE_SIGNING is adhoc, so this release will be published ad hoc signed, not with a Developer ID."
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -250,16 +112,16 @@ jobs:
           path: |
             dist/display16x-*-macos-arm64.zip
             dist/display16x-*-macos-arm64.zip.sha256
-            dist/macos-notary-log.json
           if-no-files-found: error
 
   publish:
     name: Publish
     needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    # Give this environment a required reviewer, so a tag push alone cannot publish. The
-    # signed archive can be downloaded from this run before approving.
+    # A Mac, to check the signed archive before anything is published.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    # Give this environment a required reviewer, so a tag push alone cannot publish. It is the
+    # release's one approval: approve after scripts/sign-release has staged the signed archive.
     environment: release
     permissions:
       actions: read
@@ -273,8 +135,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SIGNING: ${{ needs.build.outputs.signing }}
-      CHANGED_FROM: ${{ needs.build.outputs.changed_from }}
+      SIGNING: ${{ vars.RELEASE_SIGNING || 'developer-id' }}
       TAP_REPO: engrmnaveed/homebrew-tap
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -318,25 +179,155 @@ jobs:
             stop "The deploy key in HOMEBREW_TAP_DEPLOY_KEY can read $TAP_REPO but not write to it. Add it again with write access."
           echo "TAP_CLONE=$tap" >> "$GITHUB_ENV"
 
-      - name: Collect and verify the signed archive
+      # GitHub's build from this run, and, for a Developer ID release, the signed archive that
+      # scripts/sign-release staged on a draft release for the tag.
+      - name: Collect the archive to publish
         run: |
-          if [[ -z "$SIGNING" ]]; then
-            echo "::error::The build job did not say how it signed the app."
+          stop() {
+            echo "::error::$1"
+            echo "- **Nothing was published:** $1" >> "$GITHUB_STEP_SUMMARY"
             exit 1
-          fi
+          }
           version="$(cat scripts/release-version)"
-          app="display16x-$version-macos-arm64.zip"
-          downloads="$RUNNER_TEMP/display16x-build"
+          name="display16x-$version-macos-arm64.zip"
+          built="$RUNNER_TEMP/display16x-built"
           release="$RUNNER_TEMP/display16x-release"
           mkdir -p "$release"
-          gh run download "$GITHUB_RUN_ID" --repo "$GH_REPO" --name display16x-macos-arm64 --dir "$downloads"
-          (cd "$downloads" && sha256sum -c "$app.sha256")
-          cp "$downloads/$app" "$downloads/$app.sha256" "$release/"
-          read -r app_digest _ < "$release/$app.sha256"
-          scripts/render-cask "$version" "$app_digest" "$SIGNING" > "$release/display16x.rb"
+          gh run download "$GITHUB_RUN_ID" --repo "$GH_REPO" --name display16x-macos-arm64 --dir "$built"
+          (cd "$built" && shasum -a 256 -c "$name.sha256")
+          case "$SIGNING" in
+            developer-id)
+              draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null || true)"
+              if [[ "$draft" == false ]]; then
+                stop "$GITHUB_REF_NAME is published already."
+              fi
+              if [[ "$draft" != true ]]; then
+                stop "No signed archive is staged for $GITHUB_REF_NAME. On the Mac that holds the Developer ID, run scripts/sign-release release $version, then use Re-run failed jobs on this run."
+              fi
+              # The draft holds the signed archive and its checksum, and nothing else.
+              assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | LC_ALL=C sort)"
+              if [[ "$assets" != "$name"$'\n'"$name.sha256" ]]; then
+                stop "The draft release for $GITHUB_REF_NAME must hold $name and $name.sha256 and nothing else. Run scripts/sign-release release $version again, then use Re-run failed jobs on this run."
+              fi
+              gh release download "$GITHUB_REF_NAME" --pattern "$name" --pattern "$name.sha256" --dir "$release"
+              (cd "$release" && shasum -a 256 -c "$name.sha256")
+              ;;
+            adhoc)
+              echo "::warning::RELEASE_SIGNING is adhoc, so GitHub's build is published as it is, ad hoc signed."
+              echo "- **Ad hoc release:** RELEASE_SIGNING is \`adhoc\`." >> "$GITHUB_STEP_SUMMARY"
+              cp "$built/$name" "$built/$name.sha256" "$release/"
+              ;;
+            *)
+              stop "RELEASE_SIGNING is '$SIGNING'. Leave it unset for a Developer ID release, or set it to adhoc."
+              ;;
+          esac
+          echo "ARCHIVE=$release/$name" >> "$GITHUB_ENV"
+          echo "BUILT_ARCHIVE=$built/$name" >> "$GITHUB_ENV"
+          echo "RELEASE_DIR=$release" >> "$GITHUB_ENV"
+
+      # The yes or no answers about the signed archive, the same check scripts/sign-release
+      # ran before it uploaded it. It prints only its answers; what the tools say stays in a
+      # file on the runner and is not uploaded.
+      - name: Check the signed archive against GitHub's build
+        if: env.SIGNING == 'developer-id'
+        # The check needs no token, and runs the archive's command line tool only once its
+        # bytes are known to be GitHub's build.
+        env:
+          GH_TOKEN: ''
+        run: scripts/check-signed-archive "$ARCHIVE" "$BUILT_ARCHIVE"
+
+      - name: Check the archive as Homebrew unpacks it
+        run: |
+          unpacked="$(mktemp -d "$RUNNER_TEMP/display16x-unzip.XXXXXX")"
+          unzip -qq "$ARCHIVE" -d "$unpacked"
+          app="$unpacked/Display 16X.app"
+          codesign --verify --strict "$app"
+          scripts/check-version.sh "$app"
+          # The cask's caveats and the release notes follow how the app is signed, so read
+          # that back from the app, and stop if it is not what this release means.
+          signature="$(codesign -dv "$app" 2>&1)"
+          if grep -Eq '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*adhoc' <<< "$signature"; then
+            signed_as=adhoc
+          else
+            signed_as=developer-id
+          fi
+          if [[ "$signed_as" != "$SIGNING" ]]; then
+            echo "::error::The archive is signed as $signed_as, but this release is $SIGNING. The cask and the notes would describe the wrong signature."
+            exit 1
+          fi
+          echo "UNPACKED_APP=$app" >> "$GITHUB_ENV"
+          {
+            echo "### Display 16X $GITHUB_REF_NAME"
+            echo
+            echo "- Signed: \`$SIGNING\`, read back from the app"
+            echo "- SHA-256: \`$(cut -d ' ' -f 1 "$ARCHIVE.sha256")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The app as users get it, started the way the smoke test starts CI's own build: in safe
+      # mode, with a settings folder of its own, for a few seconds. The signature and the
+      # hardened runtime are the differences a crash could hide behind. The app is given no
+      # token.
+      - name: Start the app to be published
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ''
+        run: scripts/start-check.sh "$UNPACKED_APP"
+
+      # The Accessibility grant and Homebrew's first-launch approval both follow the
+      # designated requirement. Say so in the notes when this release does not keep them.
+      # No requirement is printed: a Developer ID's names the team.
+      - name: Same signer as the last release
+        id: signer
+        run: |
+          # The nearest version below this one, read from tag names on standard input.
+          below() {
+            { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; echo "$GITHUB_REF_NAME"; } | sed 's/^v//' |
+              sort -t. -k1,1n -k2,2n -k3,3n -u |
+              awk -v this="${GITHUB_REF_NAME#v}" '$0 == this { if (last != "") print "v" last; exit } { last = $0 }'
+          }
+          previous="$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName --jq '.[].tagName' | below)"
+          # A tag below this one with no release is a run that waits for approval, or was rejected.
+          tagged="$(gh api "repos/$GH_REPO/git/matching-refs/tags/v" --jq '.[].ref | ltrimstr("refs/tags/")' | below)"
+          if [[ -n "$tagged" && "$tagged" != "$previous" ]]; then
+            message="$tagged is tagged but has no published release, so this release is compared with ${previous:-no earlier release}. The two can be approved in either order: the higher version stays the latest release and keeps the tap."
+            level=notice
+            if [[ "$SIGNING" != adhoc ]]; then
+              message="$message If $tagged is published and signed differently from this release, these notes do not tell its users that the update costs them the Accessibility grant. Add that by editing the notes, as docs/release.md describes."
+              level=warning
+            fi
+            echo "::$level::$message"
+            echo "- **Earlier version not published:** $message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -z "$previous" ]]; then
+            echo "No earlier release to compare with."
+            exit 0
+          fi
+          old="$(mktemp -d "$RUNNER_TEMP/display16x-previous.XXXXXX")"
+          gh release download "$previous" --pattern 'display16x-*-macos-arm64.zip' --dir "$old"
+          unzip -qq "$old"/display16x-*-macos-arm64.zip -d "$old/app"
+          old_requirement="$(codesign -d -r- "$old/app/Display 16X.app" 2>&1 | sed -n 's/^\(# \)\{0,1\}designated => //p')"
+          if [[ "$old_requirement" == cdhash* ]]; then
+            echo "$previous was ad hoc signed, so its users grant Accessibility again with this update in any case."
+            echo "- $previous was ad hoc signed, so updating from it costs users the Accessibility grant. The release notes say so." >> "$GITHUB_STEP_SUMMARY"
+            echo "changed_from=$previous" >> "$GITHUB_OUTPUT"
+          elif codesign --verify -R="$old_requirement" "$UNPACKED_APP" > /dev/null 2>&1; then
+            echo "This release satisfies the designated requirement of $previous. The Accessibility grant and Homebrew's approval carry over."
+          else
+            message="This release does not satisfy the designated requirement of $previous. Users will have to grant Accessibility again, and Homebrew will not carry their first-launch approval over."
+            echo "::warning::$message"
+            echo "- **Signer changed:** $message" >> "$GITHUB_STEP_SUMMARY"
+            echo "changed_from=$previous" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: The cask and the release notes
+        env:
+          CHANGED_FROM: ${{ steps.signer.outputs.changed_from }}
+        run: |
+          version="$(cat scripts/release-version)"
+          read -r digest _ < "$ARCHIVE.sha256"
+          scripts/render-cask "$version" "$digest" "$SIGNING" > "$RELEASE_DIR/display16x.rb"
           # The version's CHANGELOG.md section, then the text every release carries.
           scripts/release-notes "$version" "$SIGNING" "$CHANGED_FROM" > "$RUNNER_TEMP/release-notes.md"
-          echo "RELEASE_DIR=$release" >> "$GITHUB_ENV"
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -358,11 +349,20 @@ jobs:
             echo "NEWER_RELEASE=v$newest" >> "$GITHUB_ENV"
             echo "- v$newest is published already, so $GITHUB_REF_NAME is not marked as the latest release, and the tap keeps v$newest." >> "$GITHUB_STEP_SUMMARY"
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest="$latest" \
-            --title "Display 16X $GITHUB_REF_NAME" \
-            --notes-file "$RUNNER_TEMP/release-notes.md" \
-            display16x-*-macos-arm64.zip display16x-*-macos-arm64.zip.sha256 \
-            display16x.rb
+          if [[ "$SIGNING" == developer-id ]]; then
+            # The draft holds the archive already. The cask joins it while it is a draft, since
+            # a published release's assets cannot be changed.
+            gh release upload "$GITHUB_REF_NAME" display16x.rb
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$latest" \
+              --title "Display 16X $GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --latest="$latest" \
+              --title "Display 16X $GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/release-notes.md" \
+              display16x-*-macos-arm64.zip display16x-*-macos-arm64.zip.sha256 \
+              display16x.rb
+          fi
 
       - name: Update the Homebrew tap
         env:
@@ -456,15 +456,19 @@ jobs:
               others="$others, $name ($conclusion)"
             fi
           done <<< "$jobs"
+          draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null || true)"
           {
-            if gh release view "$GITHUB_REF_NAME" --json tagName > /dev/null 2>&1; then
+            if [[ "$draft" == false ]]; then
               echo "### $GITHUB_REF_NAME has a release, and a step after it did not finish"
               echo "Look at the release before anything else. Its assets and tag cannot be replaced, so fix what is missing by hand, such as the tap, or fix forward with the next patch version, as docs/release.md describes. When only **Install from the tap** failed, its log says what brew did; see \"When Install from the tap fails\" in docs/release.md."
             else
               echo "### Nothing was published"
+              if [[ "$draft" == true ]]; then
+                echo "The signed archive staged by scripts/sign-release stays on the draft release for $GITHUB_REF_NAME, where only the repository's writers see it. **Re-run failed jobs** publishes it once the cause is fixed."
+              fi
             fi
             if [[ -n "$unacquired" ]]; then
-              echo "GitHub found no runner for ${unacquired#, } and cancelled it. Nothing was signed or published by it, and nothing needs undoing. Run it again with **Re-run failed jobs** on this run, or \`gh run rerun $GITHUB_RUN_ID --failed\`. The jobs that passed are kept, and Publish, if it had not run yet, asks for approval again."
+              echo "GitHub found no runner for ${unacquired#, } and cancelled it. Nothing was published by it, and nothing needs undoing. Run it again with **Re-run failed jobs** on this run, or \`gh run rerun $GITHUB_RUN_ID --failed\`. The jobs that passed are kept, and Publish, if it had not run yet, asks for approval again."
             fi
             if [[ -n "$others" ]]; then
               echo "Ended without success: ${others#, }. A rejected Publish publishes nothing. For a failure, see \"If a job fails or never starts\" in docs/release.md."

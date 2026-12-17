@@ -1,0 +1,16 @@
+# Places a Team ID is written, with the made-up team.
+DISPLAY16X_TEAM_ID=ZZFAKE0000                                       expect: team-id
+TeamIdentifier=ZZFAKE0000                                           expect: team-id
+xcrun notarytool history --team-id ZZFAKE0000                       expect: team-id
+DEVELOPMENT_TEAM = ZZFAKE0000;                                      expect: team-id
+<key>TeamIdentifier</key><string>ZZFAKE0000</string>                expect: team-id profile
+"Developer ID Application: Made Up Person (ZZFAKE0000)"             expect: team-id
+ZZFAKE0000.com.example.shared                                       expect: team-id
+# Not Team IDs, or not where one is written: none of these is reported.
+DISPLAY16X_TEAM_ID=EXAMPLE001
+DISPLAY16X_TEAM_ID=
+DISPLAY16X_TEAM_ID=<your Team ID>
+DISPLAY16X_TEAM_ID=zzfake0000
+TEAM_ID=ZZFAKE000
+The ten letters ZZFAKEZZZZ standing alone are not in a place a Team ID is written.
+Developer ID Application: (no brackets after it)

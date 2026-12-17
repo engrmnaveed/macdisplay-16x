@@ -2,38 +2,35 @@
 # Prints the GitHub release notes for VERSION: its CHANGELOG.md section, then the text
 # every release carries. Without a section, it warns and prints only the standard text.
 #
-#   scripts/release-notes VERSION [SIGNING [CHANGED_FROM]]
+#   scripts/release-notes VERSION SIGNING [CHANGED_FROM]
 #
-# SIGNING is how the app was signed: certificate (the default, decision 12), developer-id
-# or adhoc. The release workflow passes the level it checked on the signed app.
-# CHANGED_FROM is the tag of the last release when this one does not satisfy its signing
-# requirement, so its users give the Accessibility permission once more. The workflow
-# passes it too. An ad hoc release says that for every update anyway.
+# SIGNING is how the app was signed: developer-id, or adhoc for a repository that releases
+# without a Developer ID. The release workflow passes the signature it read back from the
+# app. CHANGED_FROM is the tag of the last release when this one does not satisfy its signing
+# requirement, so its users give the Accessibility permission once more, such as the first
+# Developer ID release after the ad hoc ones. The workflow passes it too. An ad hoc release
+# says that for every update anyway.
 set -eu
 
-version=${1:?usage: scripts/release-notes VERSION [certificate|developer-id|adhoc [CHANGED_FROM]]}
-signing=${2:-certificate}
+version=${1:?usage: scripts/release-notes VERSION developer-id|adhoc [CHANGED_FROM]}
+signing=${2:?usage: scripts/release-notes VERSION developer-id|adhoc [CHANGED_FROM]}
 changed_from=${3:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 case "$signing" in
     developer-id)
         signed="The app is signed with a Developer ID and notarized by Apple, so it opens normally, and the Accessibility permission for the brightness and volume keys carries over to later versions." ;;
-    certificate)
-        signed="The app is signed with the project's own certificate and is not notarized by Apple, so macOS asks you to allow the first launch once. The signature stays the same from release to release, so the Accessibility permission for the brightness and volume keys carries over to later versions, and Homebrew upgrades keep the first-launch approval." ;;
     adhoc)
         signed="The app is ad hoc signed and not notarized by Apple, so macOS asks you to allow the first launch, and after every update the Accessibility permission for the brightness and volume keys has to be given again." ;;
     *)
-        echo "scripts/release-notes: SIGNING is certificate, developer-id or adhoc" >&2
+        echo "scripts/release-notes: SIGNING is developer-id or adhoc" >&2
         exit 1 ;;
 esac
 
-# The first release with a new signer, such as the first one signed with the certificate
+# The first release with a new signer, such as the first one signed with the Developer ID
 # after ad hoc releases, costs its users the permission once.
 if [ -n "$changed_from" ]; then
     case "$signing" in
-        certificate)
-            signed="$signed If you update from $changed_from, which was signed differently, macOS treats this version as a new app once: allow the first launch again, and give the Accessibility permission again by removing the old Display 16X entry under Privacy & Security, Accessibility, and adding the app again. From then on the permission carries over, and Homebrew upgrades keep the approval." ;;
         developer-id)
             signed="$signed If you update from $changed_from, which was signed differently, give the Accessibility permission again once, by removing the old Display 16X entry under Privacy & Security, Accessibility, and adding the app again. Later updates keep it." ;;
     esac

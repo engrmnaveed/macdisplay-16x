@@ -1,0 +1,3 @@
+<key>ProvisionedDevices</key>               expect: profile
+<key>DeveloperCertificates</key>            expect: profile
+<key>Entitlements</key> is not reported.

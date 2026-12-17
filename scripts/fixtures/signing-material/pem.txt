@@ -1,0 +1,7 @@
+# Headers only, nothing after them.
+-----BEGIN CERTIFICATE-----                 expect: pem
+-----BEGIN PRIVATE KEY-----                 expect: pem
+-----BEGIN ENCRYPTED PRIVATE KEY-----       expect: pem
+-----BEGIN EC PRIVATE KEY-----              expect: pem
+-----BEGIN PUBLIC KEY----- is not signing material on its own.
+The word CERTIFICATE alone is not reported.

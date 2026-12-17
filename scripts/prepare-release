@@ -65,7 +65,7 @@ Next, as docs/release.md describes:
      was checked on hardware and what was not.
   2. If the signing level changes with this release, update the signing paragraphs at the top
      of docs/install.md and in the Install section of README.md.
-  3. Preview the notes: scripts/release-notes $new LEVEL, where LEVEL is the level the
-     release-signing environment gives (certificate, developer-id or adhoc).
+  3. Preview the notes: scripts/release-notes $new developer-id, or adhoc where the
+     repository variable RELEASE_SIGNING is adhoc.
   4. Run the checks, commit, open a pull request into main and merge it once CI passes.
   5. scripts/tag-release $new"

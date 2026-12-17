@@ -1,0 +1,474 @@
+#!/bin/zsh
+# Signs Display 16X with a Developer ID and has Apple notarize it, on the Mac that holds the
+# Developer ID. The person who owns it runs this script; nothing else signs a release.
+# docs/release.md is the runbook.
+#
+#   scripts/sign-release sign [APP]        sign a local build (dist/Display 16X.app by
+#                                          default); nothing is sent anywhere
+#   scripts/sign-release notarize [APP]    sign a local build, have Apple notarize it, staple
+#                                          the ticket and archive it; nothing goes to GitHub
+#   scripts/sign-release release X.Y.Z     download GitHub's build of the tag vX.Y.Z, sign,
+#                                          notarize and staple it, archive it again, check it,
+#                                          and upload it to a draft release for the tag, where
+#                                          the Release workflow finds it
+#
+#   scripts/sign-release --rehearse sign|notarize [APP]
+#   scripts/sign-release --rehearse release X.Y.Z [ZIP]
+#                                          the same steps signed ad hoc with the hardened
+#                                          runtime, with no settings, no keychain, no Apple and
+#                                          no GitHub: release takes a local archive (by default
+#                                          dist/display16x-X.Y.Z-macos-arm64.zip) instead of
+#                                          downloading one
+#   scripts/sign-release --self-test       checks how it reads the settings and picks the
+#                                          identity, on made-up text
+#
+# It asks yes or no before it downloads, before it sends anything to Apple, and before it
+# uploads. It reads the Team ID, the kind of identity and the notarytool keychain profile from
+# packaging/signing.local (see packaging/signing.local.example), finds the identity in the
+# keychain from the first two, and prints none of them. It prints only its own fixed lines and
+# yes or no answers; what the tools say goes to a private log (scripts/signing-common.zsh).
+#
+# Exit status: 0 when every step and answer is yes, 1 when one is not, 2 for a usage error.
+set -euo pipefail
+
+ROOT="${0:A:h:h}"
+cd "$ROOT"
+source scripts/signing-common.zsh
+
+APP_NAME="Display 16X.app"
+TOOL_ID="com.16xbrains.macdisplay16x.display16x"
+SETTINGS="packaging/signing.local"
+ARTIFACT="display16x-macos-arm64"
+
+usage() {
+    print -u2 "usage: scripts/sign-release [--rehearse] sign|notarize [APP]"
+    print -u2 "       scripts/sign-release [--rehearse] release X.Y.Z [ZIP, with --rehearse only]"
+    print -u2 "       scripts/sign-release --self-test"
+    exit 2
+}
+
+say() {
+    print -r -- "$*"
+}
+
+fail() {
+    say "FAILED: $1"
+    [[ -n "$SIGNING_LOG" ]] && say "Tool output: $(signing_shown_log)"
+    exit 1
+}
+
+# --- Reading the settings -------------------------------------------------------------------
+
+# Reads the settings file's text into TEAM_ID, IDENTITY_KIND and NOTARY_PROFILE. Prints one
+# fixed sentence naming the line and the key, never a value, and returns 1 when the text is
+# not as it must be. The text is matched line by line, never run.
+read_settings() {
+    local text="$1" line key value number=0
+    TEAM_ID="" IDENTITY_KIND="" NOTARY_PROFILE=""
+    for line in "${(@f)text}"; do
+        number=$(( number + 1 ))
+        [[ "$line" =~ '^[[:space:]]*(#.*)?$' ]] && continue
+        if [[ ! "$line" =~ '^[[:space:]]*([A-Z0-9_]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$' ]]; then
+            say "Line $number of $SETTINGS is not KEY=value."
+            return 1
+        fi
+        key="$match[1]"
+        value="${match[2]:-}"
+        if [[ "$value" == \"*\" || "$value" == \'*\' ]]; then
+            value="${value[2,-2]}"
+        fi
+        case "$key" in
+            DISPLAY16X_TEAM_ID) TEAM_ID="$value" ;;
+            DISPLAY16X_IDENTITY_KIND) IDENTITY_KIND="$value" ;;
+            DISPLAY16X_NOTARY_PROFILE) NOTARY_PROFILE="$value" ;;
+            *) say "Line $number of $SETTINGS sets $key, which is not one of its three keys."; return 1 ;;
+        esac
+    done
+    if [[ ! "$TEAM_ID" =~ '^[A-Z0-9]{10}$' ]]; then
+        say "$SETTINGS needs DISPLAY16X_TEAM_ID: the ten capital letters and digits of the team."
+        return 1
+    fi
+    if [[ "$IDENTITY_KIND" != "Developer ID Application" ]]; then
+        say "$SETTINGS needs DISPLAY16X_IDENTITY_KIND=Developer ID Application, the only kind a release is signed with."
+        return 1
+    fi
+    if [[ -n "$NOTARY_PROFILE" && ! "$NOTARY_PROFILE" =~ '^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$' ]]; then
+        say "$SETTINGS: DISPLAY16X_NOTARY_PROFILE is not a profile name of letters, digits, dots, dashes and spaces."
+        return 1
+    fi
+}
+
+# --- Finding the identity -------------------------------------------------------------------
+
+# From the text of "security find-identity -v -p codesigning", the SHA-1 hashes of the valid
+# identities of this kind and team, one per line.
+matching_identities() {
+    local text="$1" kind="$2" team="$3" line
+    for line in "${(@f)text}"; do
+        if [[ "$line" =~ '^ *[0-9]+\) ([0-9A-F]{40}) "(.*)"$' ]]; then
+            local hash="$match[1]" name="$match[2]"
+            [[ "$name" == "$kind: "* && "$name" == *" ($team)" ]] && print -r -- "$hash"
+        fi
+    done
+}
+
+# From lines "HASH EXPIRY" (the expiry in seconds since 1970), the hash that expires last:
+# with two valid certificates of the same team and kind, such as during a renewal, the
+# newer one signs.
+latest_expiring() {
+    local line best="" best_expiry=-1
+    for line in "${(@f)1}"; do
+        [[ "$line" =~ '^([0-9A-F]{40}) ([0-9]+)$' ]] || continue
+        if (( match[2] > best_expiry )); then
+            best="$match[1]"
+            best_expiry="$match[2]"
+        fi
+    done
+    [[ -n "$best" ]] && print -r -- "$best"
+}
+
+# From the text of "security find-certificate -a -Z -p", the certificate whose SHA-1 hash is
+# the first argument, in PEM form: the lines from its BEGIN line to its END line.
+certificate_of() {
+    awk -v want="$1" '
+        /^SHA-1 hash: / { keep = ($3 == want); next }
+        keep && /^-----BEGIN / { inside = 1 }
+        keep && inside { print }
+        keep && inside && /^-----END / { exit }
+    ' <<< "$2"
+}
+
+# Seconds since 1970 for an expiry as openssl prints it, "notAfter=Jan 10 12:00:00 2028 GMT".
+expiry_seconds() {
+    local text="${1#notAfter=}"
+    date -j -u -f '%b %e %T %Y %Z' "$text" +%s 2>/dev/null
+}
+
+# The SHA-1 hash of the identity to sign with, never printed. Asks the keychain for the valid
+# code signing identities, keeps those of this kind and team, and with more than one, picks
+# the certificate that expires last.
+find_identity() {
+    local listed hashes count blocks hash pem expiry lines="" line
+    listed="$(security find-identity -v -p codesigning 2>> "$SIGNING_LOG")" || return 1
+    hashes="$(matching_identities "$listed" "$IDENTITY_KIND" "$TEAM_ID")"
+    count="$(grep -c . <<< "$hashes" || true)"
+    if (( count == 0 )); then
+        return 1
+    elif (( count == 1 )); then
+        print -r -- "$hashes"
+        return
+    fi
+    note "$count valid identities of this kind and team; using the one that expires last"
+    blocks="$(security find-certificate -a -Z -p -c "$IDENTITY_KIND: " 2>> "$SIGNING_LOG")" || return 1
+    for hash in "${(@f)hashes}"; do
+        pem="$(certificate_of "$hash" "$blocks")"
+        [[ -n "$pem" ]] || continue
+        expiry="$(openssl x509 -noout -enddate <<< "$pem" 2>> "$SIGNING_LOG")" || continue
+        expiry="$(expiry_seconds "$expiry")" || continue
+        lines+="$hash $expiry"$'\n'
+    done
+    latest_expiring "$lines"
+}
+
+# --- The steps -------------------------------------------------------------------------------
+
+# Signs the app in place, inside out: the command line tool first, with the identifier it
+# would have as a bundle, then the app, whose identifier is its bundle's. Never --deep.
+sign_app() {
+    local app="$1" identity timestamp
+    if [[ -n "$rehearse" ]]; then
+        identity="-"
+        timestamp="--timestamp=none"
+    else
+        identity="$IDENTITY"
+        timestamp="--timestamp"
+        say "macOS may ask to let codesign use your key. Click Allow, not Always Allow."
+    fi
+    quiet codesign --force --sign "$identity" --options runtime "$timestamp" \
+        --identifier "$TOOL_ID" "$app/Contents/MacOS/display16x" ||
+        fail "codesign could not sign the command line tool."
+    quiet codesign --force --sign "$identity" --options runtime "$timestamp" "$app" ||
+        fail "codesign could not sign the app."
+}
+
+# Answers the questions about the signed app against the build it came from.
+check() {
+    local signed="$1" built="$2"; shift 2
+    local flags=("$@")
+    [[ -n "$rehearse" ]] && flags+=(--rehearsal)
+    [[ "$mode" != release ]] && flags+=(--local)
+    scripts/check-signed-archive "${flags[@]}" "$signed" "$built" | grep -v '^Tool output: ' ||
+        fail "an answer above is no, so the script stopped there."
+}
+
+# Sends the signed app to Apple's notary service and staples the ticket to it.
+notarize() {
+    local app="$1" submission="$work/submission.zip" result="$work/notary-submit.json" status id
+    if [[ -n "$rehearse" ]]; then
+        say "Rehearsal: nothing is sent to Apple and nothing is stapled."
+        return
+    fi
+    ask "Send the signed app to Apple's notary service now?" || fail "nothing was sent to Apple: the answer was not yes."
+    # Apple's own way to pack an app for notarization.
+    quiet ditto -c -k --keepParent "$app" "$submission" || fail "ditto could not pack the app."
+    say "Sent. Waiting for Apple's answer, which can take a few minutes."
+    note "notarytool submit (JSON answer below)"
+    xcrun notarytool submit "$submission" --keychain-profile "$NOTARY_PROFILE" \
+        --wait --timeout 30m --output-format json > "$result" 2>> "$SIGNING_LOG" < /dev/null || true
+    cat "$result" >> "$SIGNING_LOG" 2>/dev/null || true
+    status="$(plutil -extract status raw "$result" 2>> "$SIGNING_LOG" || true)"
+    id="$(plutil -extract id raw "$result" 2>> "$SIGNING_LOG" || true)"
+    if [[ -n "$id" ]]; then
+        quiet xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" "$work/notary-log.json" || true
+        [[ -f "$work/notary-log.json" ]] && cat "$work/notary-log.json" >> "$SIGNING_LOG"
+    fi
+    answer "Notarization accepted" "$([[ "$status" == Accepted ]] && print 0 || print 1)"
+    [[ "$status" == Accepted ]] ||
+        fail "Apple did not accept the app. Apple's own log of why is in the tool output, which is private."
+    quiet xcrun stapler staple "$app" || fail "stapler could not attach the ticket."
+}
+
+# Packs the signed app as the release archive, the way scripts/archive-macos.sh packs one:
+# no extended attributes, so unzip puts nothing extra into the bundle.
+pack() {
+    local app="$1" zip="$2" entries
+    quiet ditto -c -k --norsrc --noextattr --noacl --keepParent "$app" "$zip" || fail "ditto could not pack the app."
+    entries="$(zipinfo -1 "$zip" 2>> "$SIGNING_LOG")" || fail "zipinfo could not read the archive."
+    if grep -Eq '(^|/)(__MACOSX|\._)' <<< "$entries"; then
+        fail "the archive holds AppleDouble files, which would break the signature when unzipped."
+    fi
+    (cd "${zip:h}" && shasum -a 256 "${zip:t}" > "${zip:t}.sha256") || fail "shasum could not write the archive's SHA-256 file."
+}
+
+# Finds the run of the Release workflow for the tag, and downloads the build its build job
+# kept. Sets REPO.
+download_build() {
+    local tag="$1" folder="$2" repo commit run artifact size
+    repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>> "$SIGNING_LOG")" || fail "gh could not read this repository. Is gh signed in?"
+    commit="$(git ls-remote origin "refs/tags/$tag^{}" 2>> "$SIGNING_LOG" | awk 'NR == 1 { print $1 }')"
+    [[ -n "$commit" ]] || commit="$(git ls-remote origin "refs/tags/$tag" 2>> "$SIGNING_LOG" | awk 'NR == 1 { print $1 }')"
+    [[ "$commit" =~ '^[0-9a-f]{40}$' ]] || fail "the tag $tag is not on origin."
+    run="$(gh api "repos/$repo/actions/workflows/release.yml/runs?head_sha=$commit&event=push&per_page=20" \
+        --jq '.workflow_runs | sort_by(.run_number) | last | .id // empty' 2>> "$SIGNING_LOG")" || true
+    [[ "$run" =~ '^[0-9]+$' ]] || fail "no Release run was found for $tag. Push the tag with scripts/tag-release first."
+    artifact="$(gh api "repos/$repo/actions/runs/$run/artifacts" \
+        --jq ".artifacts[] | select(.name == \"$ARTIFACT\" and (.expired | not)) | .size_in_bytes" 2>> "$SIGNING_LOG")" || true
+    size="${${(f)artifact}[1]:-}"
+    [[ "$size" =~ '^[0-9]+$' ]] ||
+        fail "the Release run for $tag has no build yet. Wait for its build job to finish, then run this again."
+    ask "Download GitHub's build of $tag from its Release run ($(( (size + 1048575) / 1048576 )) MB)?" ||
+        fail "nothing was downloaded: the answer was not yes."
+    quiet gh run download "$run" --repo "$repo" --name "$ARTIFACT" --dir "$folder" || fail "the download failed."
+    REPO="$repo"
+}
+
+# Puts the signed archive on a draft release for the tag: a new one, or the draft a run of
+# this script made before. A published release is never touched.
+upload() {
+    local tag="$1" zip="$2" repo="$3" draft
+    ask "Upload the signed archive to a draft release for $tag on GitHub?" || fail "nothing was uploaded: the answer was not yes."
+    if draft="$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>> "$SIGNING_LOG")"; then
+        [[ "$draft" == true ]] || fail "$tag is published already. Nothing was uploaded."
+        quiet gh release upload "$tag" "$zip" "$zip.sha256" --repo "$repo" --clobber || fail "the upload failed."
+    else
+        quiet gh release create "$tag" "$zip" "$zip.sha256" --repo "$repo" --draft --verify-tag \
+            --title "Display 16X $tag" \
+            --notes "Signed archive staged by scripts/sign-release. The Release workflow checks and publishes it once Publish is approved." ||
+            fail "the draft release could not be made."
+    fi
+}
+
+# --- Self-test -------------------------------------------------------------------------------
+
+self_test() {
+    local problems=0 team="EXAMPLE001" other="EXAMPLE002" profile_text
+    expect() {
+        if [[ "$2" == "$3" ]]; then
+            return
+        fi
+        say "self-test: $1"
+        problems=$(( problems + 1 ))
+    }
+    settings() {
+        read_settings "$1" > /dev/null && print ok || print refused
+    }
+    profile_text=$'# comment\nDISPLAY16X_TEAM_ID='"$team"$'\nDISPLAY16X_IDENTITY_KIND=Developer ID Application\nDISPLAY16X_NOTARY_PROFILE=example-notary\n'
+    expect "good settings are read" "$(settings "$profile_text")" ok
+    read_settings "$profile_text" > /dev/null
+    expect "the team is read" "$TEAM_ID" "$team"
+    expect "the profile is read" "$NOTARY_PROFILE" example-notary
+    expect "trailing spaces are left out" "$(settings $'DISPLAY16X_TEAM_ID='"$team"$'   \nDISPLAY16X_IDENTITY_KIND=Developer ID Application  ')" ok
+    expect "quoted values are read" "$(settings $'DISPLAY16X_TEAM_ID="'"$team"$'"\nDISPLAY16X_IDENTITY_KIND="Developer ID Application"')" ok
+    expect "the empty example is refused" "$(settings "$(<packaging/signing.local.example)")" refused
+    expect "a lower-case team is refused" "$(settings $'DISPLAY16X_TEAM_ID=example001\nDISPLAY16X_IDENTITY_KIND=Developer ID Application')" refused
+    expect "another kind is refused" "$(settings $'DISPLAY16X_TEAM_ID='"$team"$'\nDISPLAY16X_IDENTITY_KIND=Apple Development')" refused
+    expect "an unknown key is refused" "$(settings $'DISPLAY16X_TEAM_ID='"$team"$'\nDISPLAY16X_IDENTITY_KIND=Developer ID Application\nPATH=/tmp')" refused
+    expect "a command is refused" "$(settings $'DISPLAY16X_TEAM_ID='"$team"$'\nDISPLAY16X_IDENTITY_KIND=Developer ID Application\n$(touch /tmp/x)')" refused
+    expect "a profile name with quotes is refused" "$(settings $'DISPLAY16X_TEAM_ID='"$team"$'\nDISPLAY16X_IDENTITY_KIND=Developer ID Application\nDISPLAY16X_NOTARY_PROFILE=a"b')" refused
+
+    local listing=$'  1) 1111111111111111111111111111111111111111 "Apple Development: Example Person (EXAMPLE001)"\n'
+    listing+=$'  2) 2222222222222222222222222222222222222222 "Developer ID Application: Example Person ('"$team"$')"\n'
+    listing+=$'  3) 3333333333333333333333333333333333333333 "Developer ID Application: Someone Else ('"$other"$')"\n'
+    listing+=$'  4) 4444444444444444444444444444444444444444 "Developer ID Application: Example Person ('"$team"$')"\n'
+    listing+=$'     4 valid identities found'
+    expect "identities of the kind and team are kept" \
+        "$(matching_identities "$listing" "Developer ID Application" "$team" | tr '\n' ' ')" \
+        "2222222222222222222222222222222222222222 4444444444444444444444444444444444444444 "
+    expect "another team's identity is not kept" \
+        "$(matching_identities "$listing" "Developer ID Application" "EXAMPLE003")" ""
+    expect "the certificate that expires last is picked" \
+        "$(latest_expiring $'2222222222222222222222222222222222222222 1800000000\n4444444444444444444444444444444444444444 1900000000\n')" \
+        "4444444444444444444444444444444444444444"
+    expect "the first of two equal expiries is picked" \
+        "$(latest_expiring $'2222222222222222222222222222222222222222 1800000000\n4444444444444444444444444444444444444444 1800000000\n')" \
+        "2222222222222222222222222222222222222222"
+    expect "nothing is picked from nothing" "$(latest_expiring "")" ""
+    # Made-up blocks in the shape security prints; the lines between BEGIN and END are not
+    # a certificate. The marker lines are written in two pieces so no file holds them whole.
+    local begin="-----BEGIN" end="-----END" blocks
+    blocks=$'SHA-256 hash: 00\nSHA-1 hash: 2222222222222222222222222222222222222222\n'"$begin"$' MADE-UP-----\ntwo\n'"$end"$' MADE-UP-----\n'
+    blocks+=$'SHA-256 hash: 00\nSHA-1 hash: 4444444444444444444444444444444444444444\n'"$begin"$' MADE-UP-----\nfour\n'"$end"$' MADE-UP-----\n'
+    expect "the second certificate's block is picked" \
+        "$(certificate_of 4444444444444444444444444444444444444444 "$blocks" | sed -n 2p)" four
+    expect "a hash that is not there gives nothing" \
+        "$(certificate_of 5555555555555555555555555555555555555555 "$blocks")" ""
+    # The Developer ID requirement the check tests both signatures against compiles, with
+    # both of Apple's fields as TN3127 gives them, so a typo cannot reach a real run.
+    local canonical
+    canonical="$(csreq -r="$DEVELOPER_ID_REQUIREMENT" -t 2>/dev/null || true)"
+    expect "the Developer ID requirement compiles" "${canonical:+compiles}" compiles
+    expect "the requirement has Apple's anchor" \
+        "$([[ "$canonical" == 'anchor apple generic '* ]] && print yes)" yes
+    expect "the requirement checks the Developer ID intermediate" \
+        "$([[ "$canonical" == *'certificate 1[field.1.2.840.113635.100.6.2.6]'* ]] && print yes)" yes
+    expect "the requirement checks the Developer ID Application leaf" \
+        "$([[ "$canonical" == *'certificate leaf[field.1.2.840.113635.100.6.1.13]'* ]] && print yes)" yes
+    expect "an expiry as openssl prints it is read" "$(expiry_seconds 'notAfter=Jan 10 12:00:00 2028 GMT')" 1831118400
+    expect "a one-digit day is read" "$(expiry_seconds 'notAfter=Jan  9 12:00:00 2028 GMT')" 1831032000
+
+    if (( problems > 0 )); then
+        say "FAILED: $problems self-test check(s)."
+        exit 1
+    fi
+    say "Self-test: the settings and the choice of identity are read as they should be."
+}
+
+# --- Main ------------------------------------------------------------------------------------
+
+rehearse=""
+if [[ "${1:-}" == --self-test ]]; then
+    (( $# == 1 )) || usage
+    self_test
+    exit 0
+fi
+if [[ "${1:-}" == --rehearse ]]; then
+    rehearse=yes
+    shift
+fi
+mode="${1:-}"
+(( $# >= 1 )) || usage
+shift
+case "$mode" in
+    sign|notarize)
+        (( $# <= 1 )) || usage
+        input="${1:-dist/$APP_NAME}"
+        ;;
+    release)
+        (( $# >= 1 )) || usage
+        version="$1"
+        [[ "$version" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || usage
+        if [[ -n "$rehearse" ]]; then
+            (( $# <= 2 )) || usage
+            input="${2:-dist/display16x-$version-macos-arm64.zip}"
+        else
+            (( $# == 1 )) || usage
+        fi
+        ;;
+    *) usage ;;
+esac
+
+trap 'say "FAILED: interrupted"; exit 1' INT TERM HUP
+signing_open_log "sign-$mode"
+stamp="$(date -u +%Y%m%d-%H%M%S)"
+work="dist/sign-release/$mode-$stamp"
+mkdir -p "$work/built" "$work/signed" "$work/out"
+chmod 700 "$work"
+
+say "Display 16X: $mode$([[ -n "$rehearse" ]] && print -n ', rehearsal: ad hoc with the hardened runtime')"
+
+if [[ -z "$rehearse" ]]; then
+    [[ -f "$SETTINGS" ]] || fail "$SETTINGS is missing. Copy packaging/signing.local.example to it and fill it in."
+    read_settings "$(<"$SETTINGS")" || fail "$SETTINGS is not as packaging/signing.local.example describes."
+    if [[ "$mode" != sign && -z "$NOTARY_PROFILE" ]]; then
+        fail "$SETTINGS needs DISPLAY16X_NOTARY_PROFILE, the notarytool keychain profile, to notarize."
+    fi
+    IDENTITY="$(find_identity)" || IDENTITY=""
+    [[ "$IDENTITY" =~ '^[0-9A-F]{40}$' ]] ||
+        fail "no valid identity of the kind and team in $SETTINGS is in your keychains."
+    answer "A valid $IDENTITY_KIND identity of the team is in the keychain" 0
+fi
+
+# The build to sign, as an app in $work/built.
+REPO=""
+case "$mode" in
+    sign|notarize)
+        [[ -d "$input" && "${input:t}" == "$APP_NAME" ]] || fail "$input is not a packaged Display 16X app. Run scripts/package-macos.sh first."
+        quiet ditto "$input" "$work/built/$APP_NAME" || fail "ditto could not copy the app."
+        built_input="$work/built/$APP_NAME"
+        version="$(plutil -extract CFBundleShortVersionString raw "$built_input/Contents/Info.plist" 2>> "$SIGNING_LOG")" ||
+            fail "the app has no version."
+        ;;
+    release)
+        zip_name="display16x-$version-macos-arm64.zip"
+        if [[ -n "$rehearse" ]]; then
+            [[ -f "$input" && -f "$input.sha256" ]] || fail "$input and its .sha256 file are needed. Run scripts/archive-macos.sh first."
+            cp "$input" "$input.sha256" "$work/built/"
+            [[ "${input:t}" == "$zip_name" ]] || fail "the archive is not named $zip_name."
+        else
+            download_build "v$version" "$work/built"
+        fi
+        [[ -f "$work/built/$zip_name" && -f "$work/built/$zip_name.sha256" ]] || fail "GitHub's build has no $zip_name with its SHA-256 file."
+        (cd "$work/built" && quiet shasum -a 256 -c "$zip_name.sha256") || fail "GitHub's build does not match its SHA-256 file."
+        answer "GitHub's build matches its checksum" 0
+        built_input="$work/built/$zip_name"
+        mkdir -p "$work/built/app"
+        quiet ditto -x -k "$built_input" "$work/built/app" || fail "GitHub's build could not be unpacked."
+        [[ "$(plutil -extract CFBundleShortVersionString raw "$work/built/app/$APP_NAME/Contents/Info.plist" 2>> "$SIGNING_LOG")" == "$version" ]] ||
+            fail "GitHub's build is not version $version."
+        input="$work/built/app/$APP_NAME"
+        ;;
+esac
+
+signed="$work/signed/$APP_NAME"
+quiet ditto "$input" "$signed" || fail "ditto could not copy the app."
+say "Signing the command line tool, then the app."
+sign_app "$signed"
+check "$signed" "$built_input" --unstapled
+
+if [[ "$mode" == sign ]]; then
+    say "Signed app: $work/signed/$APP_NAME"
+    say "Tool output: $(signing_shown_log)"
+    exit 0
+fi
+
+notarize "$signed"
+zip="$work/out/display16x-$version-macos-arm64.zip"
+pack "$signed" "$zip"
+say "Checking the archive as users get it."
+check "$zip" "$built_input"
+
+if [[ "$mode" == notarize ]]; then
+    say "Archive: $zip"
+    say "Nothing was uploaded to GitHub."
+    say "Tool output: $(signing_shown_log)"
+    exit 0
+fi
+
+if [[ -n "$rehearse" ]]; then
+    say "Rehearsal: nothing is uploaded. The archive is $zip"
+else
+    upload "v$version" "$zip" "$REPO"
+    say "Staged: the draft release for v$version holds the signed archive."
+    say "Next: approve Publish in the Release run for v$version, which checks it again and publishes it."
+fi
+say "Tool output: $(signing_shown_log)"
