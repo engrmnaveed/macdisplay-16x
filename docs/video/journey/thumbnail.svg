@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- The YouTube thumbnail, 1280 × 720. The app's panel (surfaces/panel-home, dark, from scripts/render-surfaces.sh) is cropped to the panel (680 × 1144 at 44, 44), scaled to 380 wide and laid over the right side at x 780, y 41:
+       macOS's SVG renderer (sips) draws no <image>, so the picture is added after rasterising. The words paraphrase the studio's line "Agents do the typing. We own the decisions." -->
+  <rect width="1280" height="720" fill="#0E1726"/>
+  <circle cx="970" cy="364" r="360" fill="#14304A"/>
+  <circle cx="970" cy="364" r="250" fill="#173A55"/>
+
+  <text x="64" y="148" font-family="Avenir Next Demi Bold" font-size="30" fill="#8FA3BC">16X BRAINS</text>
+  <text x="58" y="286" font-family="Avenir Next Heavy" font-size="112" fill="#EAF1F8">Agents</text>
+  <text x="58" y="398" font-family="Avenir Next Heavy" font-size="112" fill="#EAF1F8">type.</text>
+  <text x="58" y="520" font-family="Avenir Next Heavy" font-size="112" fill="#4DF2CF">We decide.</text>
+  <rect x="64" y="572" width="96" height="8" rx="4" fill="#4DF2CF"/>
+  <text x="64" y="638" font-family="Avenir Next Demi Bold" font-size="38" fill="#EAF1F8">How we built Display 16X</text>
+</svg>
