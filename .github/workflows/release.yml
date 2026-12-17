@@ -230,6 +230,10 @@ jobs:
       # file on the runner and is not uploaded.
       - name: Check the signed archive against GitHub's build
         if: env.SIGNING == 'developer-id'
+        # The check needs no token, and runs the archive's command line tool only once its
+        # bytes are known to be GitHub's build.
+        env:
+          GH_TOKEN: ''
         run: scripts/check-signed-archive "$ARCHIVE" "$BUILT_ARCHIVE"
 
       - name: Check the archive as Homebrew unpacks it

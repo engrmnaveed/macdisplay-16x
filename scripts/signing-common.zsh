@@ -9,6 +9,14 @@
 SIGNING_LOG=""
 SIGNING_NOES=0
 
+# Code signed by a Developer ID Application certificate that Apple issued, as Apple's TN3127
+# ("Inside Code Signing: Requirements") writes it: Apple's anchor; the leaf's issuer, certificate
+# 1, carrying 1.2.840.113635.100.6.2.6, the Developer ID Certification Authority's mark; and the
+# leaf carrying 1.2.840.113635.100.6.1.13, the Developer ID Application mark (an Installer
+# certificate carries .6.1.14 instead). codesign tests it and prints nothing about the
+# certificate. The OIDs only mean this under "anchor apple generic".
+DEVELOPER_ID_REQUIREMENT='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13]'
+
 # Opens the log for this run: the one in DISPLAY16X_SIGNING_LOG when a calling script made
 # it, else a new file under ~/Library/Logs, or under the runner's temporary folder on CI.
 signing_open_log() {

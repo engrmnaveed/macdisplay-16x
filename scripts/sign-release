@@ -332,6 +332,17 @@ self_test() {
         "$(certificate_of 4444444444444444444444444444444444444444 "$blocks" | sed -n 2p)" four
     expect "a hash that is not there gives nothing" \
         "$(certificate_of 5555555555555555555555555555555555555555 "$blocks")" ""
+    # The Developer ID requirement the check tests both signatures against compiles, with
+    # both of Apple's fields as TN3127 gives them, so a typo cannot reach a real run.
+    local canonical
+    canonical="$(csreq -r="$DEVELOPER_ID_REQUIREMENT" -t 2>/dev/null || true)"
+    expect "the Developer ID requirement compiles" "${canonical:+compiles}" compiles
+    expect "the requirement has Apple's anchor" \
+        "$([[ "$canonical" == 'anchor apple generic '* ]] && print yes)" yes
+    expect "the requirement checks the Developer ID intermediate" \
+        "$([[ "$canonical" == *'certificate 1[field.1.2.840.113635.100.6.2.6]'* ]] && print yes)" yes
+    expect "the requirement checks the Developer ID Application leaf" \
+        "$([[ "$canonical" == *'certificate leaf[field.1.2.840.113635.100.6.1.13]'* ]] && print yes)" yes
     expect "an expiry as openssl prints it is read" "$(expiry_seconds 'notAfter=Jan 10 12:00:00 2028 GMT')" 1831118400
     expect "a one-digit day is read" "$(expiry_seconds 'notAfter=Jan  9 12:00:00 2028 GMT')" 1831032000
 

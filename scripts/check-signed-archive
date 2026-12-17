@@ -17,7 +17,8 @@
 #
 # It prints only its own lines, one per answer, and the path of the log where the tools'
 # output went (see scripts/signing-common.zsh). It never runs spctl. Gatekeeper's answer
-# comes from syspolicy_check(1).
+# comes from syspolicy_check(1). Nothing in SIGNED is run unless its bytes are BUILT's apart
+# from the signatures; then its command line tool is run once, for the private interfaces.
 #
 # Exit status: 0 when every answer it gives is yes, 1 when any is no, 2 for a usage error.
 set -euo pipefail
@@ -109,16 +110,12 @@ both() {
     grep -Eq "$pattern" <<< "$app_details" && grep -Eq "$pattern" <<< "$tool_details"
 }
 
-# A Developer ID Application leaf, issued by Apple's Developer ID intermediate, under Apple's
-# root. The leaf's name holds the person's name and the team, so it is matched, never shown.
+# Both signatures satisfy the Developer ID requirement (scripts/signing-common.zsh), which
+# codesign tests by the certificates' Apple fields, not by their names: any certificate can
+# be given any name.
 developer_id() {
-    local text first
-    for text in "$app_details" "$tool_details"; do
-        first="$(grep -m 1 '^Authority=' <<< "$text" || true)"
-        [[ "$first" == "Authority=Developer ID Application: "* ]] || return 1
-        grep -qx 'Authority=Developer ID Certification Authority' <<< "$text" || return 1
-        grep -qx 'Authority=Apple Root CA' <<< "$text" || return 1
-    done
+    quiet codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$signed" &&
+        quiet codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$signed_tool"
 }
 
 no_get_task_allow() {
@@ -197,6 +194,17 @@ result() {
     "$@" && print 0 || print 1
 }
 
+# Whether the signed app is GitHub's build is decided first, from bytes alone. Only then is the
+# signed command line tool run, for the private interfaces: a tool that is not GitHub's build
+# is never run, and its interfaces answer is no.
+same_answer="$(result same_build)"
+if [[ "$same_answer" == 0 ]]; then
+    interfaces_answer="$(result quiet "$ROOT/scripts/check-hardened-runtime.sh" "$built" "$signed")"
+else
+    note "not the same build as the one it was made from, so the signed tool was not run"
+    interfaces_answer=1
+fi
+
 answer "Signature verifies" "$(result quiet codesign --verify --deep --strict --verbose=2 "$signed")"
 if [[ -n "$rehearsal" ]]; then
     answer "Signed by a Developer ID Application identity" skip "a rehearsal is signed ad hoc"
@@ -211,7 +219,7 @@ else
 fi
 answer "No get-task-allow" "$(result no_get_task_allow)"
 answer "Signing identifiers as expected" "$(result identifiers)"
-answer "Same private interfaces under the hardened runtime" "$(result quiet "$ROOT/scripts/check-hardened-runtime.sh" "$built" "$signed")"
+answer "Same private interfaces under the hardened runtime" "$interfaces_answer"
 if [[ -n "$rehearsal" ]]; then
     answer "Ticket stapled" skip "a rehearsal is not notarized"
     answer "Gatekeeper accepts" skip "a rehearsal is not notarized"
@@ -222,7 +230,7 @@ else
     answer "Ticket stapled" "$(result quiet xcrun stapler validate "$signed")"
     answer "Gatekeeper accepts" "$(result quiet /usr/bin/syspolicy_check distribution "$signed")"
 fi
-answer "Same build as $built_name, apart from the signatures" "$(result same_build)"
+answer "Same build as $built_name, apart from the signatures" "$same_answer"
 
 print -r -- "Tool output: $(signing_shown_log)"
 if (( SIGNING_NOES > 0 )); then

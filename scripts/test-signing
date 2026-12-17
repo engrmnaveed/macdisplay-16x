@@ -11,6 +11,7 @@ set -euo pipefail
 
 ROOT="${0:A:h:h}"
 cd "$ROOT"
+source scripts/signing-common.zsh
 
 version="$(<scripts/release-version)"
 zip="${1:-dist/display16x-$version-macos-arm64.zip}"
@@ -113,6 +114,51 @@ else
     say "As expected, no for an archive with AppleDouble files."
 fi
 xattr -c "$app/Contents/Info.plist"
+
+# The check must never run a signed tool that is not GitHub's build. In its place goes a
+# small program that only leaves a file behind when it runs; first it is run once to show
+# that it does, then the check must answer no and leave no file.
+signed_copy "$app"
+print -r -- '#include <stdio.h>
+#include <stdlib.h>
+int main(void) {
+    const char *marker = getenv("DISPLAY16X_TEST_MARKER");
+    if (marker) { FILE *f = fopen(marker, "w"); if (f) fclose(f); }
+    return 0;
+}' > "$work/marker.c"
+cc -arch arm64 -o "$work/marker" "$work/marker.c"
+export DISPLAY16X_TEST_MARKER="$work/ran"
+"$work/marker"
+if [[ ! -f "$DISPLAY16X_TEST_MARKER" ]]; then
+    say "test-signing: the marker program left no file, so it cannot show whether it ran"
+    problems=$(( problems + 1 ))
+fi
+rm -f "$DISPLAY16X_TEST_MARKER"
+cp "$work/marker" "$tool"
+codesign --force --sign - --options runtime --timestamp=none \
+    --identifier com.16xbrains.macdisplay16x.display16x "$tool" 2>> "$DISPLAY16X_SIGNING_LOG"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+expect_no "another executable" "Same build as GitHub's, apart from the signatures" "$app" "$zip"
+if ! grep -qx "Same private interfaces under the hardened runtime: no" "$work/answers.txt"; then
+    say "test-signing: another executable: its interfaces were not answered no"
+    problems=$(( problems + 1 ))
+fi
+if [[ -e "$DISPLAY16X_TEST_MARKER" ]]; then
+    say "test-signing: another executable: the check ran it, and it must not"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, the check did not run another executable."
+fi
+unset DISPLAY16X_TEST_MARKER
+
+# A build signed ad hoc must fail the Developer ID requirement the check uses.
+signed_copy "$app"
+if codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$app" 2>> "$DISPLAY16X_SIGNING_LOG"; then
+    say "test-signing: an ad hoc app satisfies the Developer ID requirement, and it must not"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, an ad hoc app fails the Developer ID requirement."
+fi
 
 say "A case the check must accept:"
 # A larger signature than ad hoc, such as a Developer ID one with its certificates, can make
