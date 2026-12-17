@@ -210,7 +210,7 @@ These live on GitHub, not in the repository.
 
 | Signed with | First launch | After an update |
 | --- | --- | --- |
-| Developer ID, notarized and stapled (from 0.5.4) | Opens normally | Accessibility stays granted, and `brew upgrade` keeps the approval |
+| Developer ID, notarized and stapled (from 0.5.4) | No Open Anyway step: Gatekeeper accepts it | Meant to keep the Accessibility grant and Homebrew's approval, since every release satisfies the same requirement; 0.5.5 is the first update to show it |
 | Ad hoc (0.2.0 to 0.5.3, and a repository without a Developer ID) | Allowed by hand in Privacy & Security | Allowed by hand again, and Accessibility granted again: remove the old entry, add the new one |
 
 The change from ad hoc to the Developer ID costs users their Accessibility grant once, with 0.5.4; its notes say so on their own. The project certificate of [decision 12](roadmap.md#5-open-decisions) was never made: on 17 December 2026 the owner decided to go from ad hoc straight to the Developer ID.

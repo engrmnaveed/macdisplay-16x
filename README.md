@@ -37,7 +37,7 @@ brew install --cask engrmnaveed/tap/display16x
 </table>
 
 > [!NOTE]
-> Every release so far is ad hoc signed and not notarized by Apple. After each update, allow the first launch again, and give the Accessibility permission again: remove the old Display 16X entry with <kbd>−</kbd> and add the app with <kbd>+</kbd>. Releases signed with the project's own certificate will keep the Accessibility permission from one version to the next. The [install guide](docs/install.md) has every step, the ZIP download with its checksum, and removal.
+> From 0.5.4, releases are signed with a Developer ID and notarized by Apple, so the app opens without the Open Anyway step. Releases up to 0.5.3 were ad hoc signed: if you update from one of them, give the Accessibility permission once more by removing the old Display 16X entry with <kbd>−</kbd> and adding the app with <kbd>+</kbd>. The [install guide](docs/install.md) has every step, the ZIP download with its checksum, and removal.
 
 ## What it does
 
