@@ -120,12 +120,32 @@ func measure(_ text: NSAttributedString, width: CGFloat) -> CGSize {
     return CGSize(width: ceil(box.width), height: ceil(box.height))
 }
 
+/// The family set with `font` in the scene list; empty for the system's.
+var textFamily = ""
+
+func textFont(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
+    if !textFamily.isEmpty {
+        let steps: [(NSFont.Weight, Int)] = [(.black, 12), (.heavy, 11), (.bold, 9), (.semibold, 8), (.medium, 6), (.regular, 5), (.light, 4)]
+        let wanted = steps.first(where: { weight.rawValue >= $0.0.rawValue - 0.01 })?.1 ?? 3
+        if let font = NSFontManager.shared.font(withFamily: textFamily, traits: [], weight: wanted, size: size) { return font }
+    }
+    return NSFont.systemFont(ofSize: size, weight: weight)
+}
+
+func hexColor(_ text: String) -> NSColor? {
+    let digits = text.hasPrefix("#") ? String(text.dropFirst()) : text
+    guard digits.count == 6 || digits.count == 8, let value = UInt64(digits, radix: 16) else { return nil }
+    let rgb = digits.count == 8 ? value >> 8 : value
+    let alpha = digits.count == 8 ? CGFloat(value & 0xFF) / 255 : 1
+    return color(UInt32(rgb), alpha)
+}
+
 func styled(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor, mono: Bool = false,
             align: NSTextAlignment = .left, kern: CGFloat = 0, lineHeight: CGFloat = 1.12, accent: NSColor? = nil) -> NSAttributedString {
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = align
     paragraph.lineHeightMultiple = lineHeight
-    let font = mono ? NSFont.monospacedSystemFont(ofSize: size, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
+    let font = mono ? NSFont.monospacedSystemFont(ofSize: size, weight: weight) : textFont(size, weight)
     let result = NSMutableAttributedString()
     // *Words between stars* take the accent color.
     for (index, part) in text.components(separatedBy: "*").enumerated() {
@@ -139,7 +159,8 @@ func styled(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, col
 
 struct Scene {
     var line: Int
-    var kind = "show"            // title, show, play, card
+    var kind = "show"            // title, show, play, row, card, quote, number, fault, end
+    var parts: [String] = []     // the line that started it, split at " | "
     var title = ""
     var subtitle = ""
     var pictures: [String] = []
@@ -151,6 +172,10 @@ struct Scene {
     var lines: [String] = []
     var chapter = ""             // the chapter this scene starts, if any
     var kicker = ""              // the chapter it belongs to
+    var ownKicker = ""           // a kicker of its own, over the chapter's
+    var caption = ""             // shown for the whole scene
+    var seconds = 0.0            // its length exactly, when set
+    var figures: [(value: String, label: String)] = []
     var cues: [String] = []
     var hold = 0.0
     var note = ""
@@ -172,8 +197,12 @@ struct Video {
     var captions = "burn"        // burn, file
     var brand = ""
     var pronounce: [(String, String)] = []
-    var thumbnail: (picture: String, focus: CGRect?, text: String)?
+    var thumbnail: (picture: String, focus: CGRect?, at: CGRect?, text: String)?
     var thumbnailBackground = ""
+    var fade = 0.4
+    var colors: [String: [NSColor]] = [:]
+    var font = ""
+    var icon = ""
     var scenes: [Scene] = []
     var directory = URL(fileURLWithPath: ".")
 
@@ -207,7 +236,7 @@ func parse(_ url: URL) -> Video {
         let rest = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
         let words = rest.split(separator: " ")
         func needScene() -> Scene {
-            guard let current = scene else { fail("line \(number): '\(key)' needs a scene before it (title, show, play or card)") }
+            guard let current = scene else { fail("line \(number): '\(key)' needs a scene before it") }
             return current
         }
         switch key {
@@ -246,28 +275,54 @@ func parse(_ url: URL) -> Video {
             guard pair.count == 2 else { fail("line \(number): pronounce WRITTEN = SPOKEN") }
             video.pronounce.append((pair[0], pair[1]))
         case "thumbnail":
-            let halves = rest.components(separatedBy: " | ")
-            guard halves.count == 2 else { fail("line \(number): thumbnail PICTURE [X Y W H] | TEXT") }
-            let head = halves[0].split(separator: " ")
-            video.thumbnail = (String(head[0]), head.count == 5 ? numbers(Array(head.dropFirst()), number) : nil, halves[1])
+            // thumbnail PICTURE [X Y W H] [at X Y WIDTH] [| TEXT]
+            let halves = rest.components(separatedBy: " |")
+            let text = halves.count > 1 ? halves[1].trimmingCharacters(in: .whitespaces) : ""
+            let placed = halves[0].components(separatedBy: " at ")
+            let head = placed[0].split(separator: " ")
+            guard head.count == 1 || head.count == 5 else { fail("line \(number): thumbnail PICTURE [X Y W H] [at X Y WIDTH] [| TEXT]") }
+            var at: CGRect?
+            if placed.count > 1 {
+                let values = placed[1].split(separator: " ").compactMap { Double($0) }
+                guard values.count == 3 else { fail("line \(number): at X Y WIDTH, in pixels of the thumbnail") }
+                at = CGRect(x: values[0], y: values[1], width: values[2], height: 0)
+            }
+            video.thumbnail = (String(head[0]), head.count == 5 ? numbers(Array(head.dropFirst()), number) : nil, at, text)
+        case "fade":
+            guard let value = Double(rest) else { fail("line \(number): fade SECONDS") }
+            video.fade = value
+        case "font":
+            video.font = rest
+        case "icon":
+            video.icon = rest
+        case "color":
+            let names = ["background", "glow", "surface", "line", "text", "muted", "accent", "fault", "caption"]
+            guard let name = words.first.map(String.init), names.contains(name) else { fail("line \(number): color is one of \(names.joined(separator: ", ")), then #RRGGBB or #RRGGBBAA") }
+            let colors = words.dropFirst().map { hexColor(String($0)) }
+            guard !colors.isEmpty, colors.allSatisfy({ $0 != nil }) else { fail("line \(number): colors are #RRGGBB or #RRGGBBAA") }
+            video.colors[name] = colors.compactMap { $0 }
         case "thumbnail-background":
             video.thumbnailBackground = rest
         case "chapter":
             close()
             pendingChapter = rest
             kicker = rest
-        case "title", "show", "play", "card":
+        case "title", "show", "play", "card", "row", "quote", "number", "fault", "end":
             close()
             var next = Scene(line: number, kind: key, chapter: pendingChapter, kicker: kicker)
+            next.parts = rest.isEmpty ? [] : rest.components(separatedBy: " | ")
             pendingChapter = ""
             switch key {
             case "title":
                 let halves = rest.components(separatedBy: " | ")
                 next.title = halves[0]
                 next.subtitle = halves.count > 1 ? halves[1] : ""
-            case "show":
+            case "show", "row":
                 next.pictures = words.map(String.init)
-                guard !next.pictures.isEmpty else { fail("line \(number): show needs a picture") }
+                guard !next.pictures.isEmpty else { fail("line \(number): \(key) needs a picture") }
+                if key == "row", next.pictures.count > 3 { fail("line \(number): row takes one to three pictures") }
+            case "quote", "fault":
+                guard !next.parts.isEmpty else { fail("line \(number): \(key) LABEL | TEXT") }
             case "play":
                 guard let first = words.first else { fail("line \(number): play needs a motion") }
                 next.motion = String(first)
@@ -300,6 +355,25 @@ func parse(_ url: URL) -> Video {
             var current = needScene()
             current.hold = Double(rest) ?? 0
             scene = current
+        case "seconds":
+            var current = needScene()
+            guard let value = Double(rest), value > 0 else { fail("line \(number): seconds is a number") }
+            current.seconds = value
+            scene = current
+        case "kicker":
+            var current = needScene()
+            current.ownKicker = rest
+            scene = current
+        case "caption":
+            var current = needScene()
+            current.caption = rest
+            scene = current
+        case "figure":
+            var current = needScene()
+            let pair = rest.components(separatedBy: " | ")
+            current.figures.append((pair[0], pair.count > 1 ? pair[1] : ""))
+            if current.figures.count > 3 { fail("line \(number): a number scene takes one to three figures") }
+            scene = current
         case "note":
             var current = needScene()
             current.note = rest
@@ -310,6 +384,13 @@ func parse(_ url: URL) -> Video {
     }
     close()
     if video.scenes.isEmpty { fail("\(url.path) has no scenes") }
+    if !video.font.isEmpty {
+        if NSFontManager.shared.availableMembers(ofFontFamily: video.font) == nil {
+            warn("the font family \(video.font) is not installed; the system font is used")
+        } else {
+            textFamily = video.font
+        }
+    }
     return video
 }
 
@@ -344,8 +425,37 @@ final class Renders {
         if entries.isEmpty { fail("no renders in \(app.path). Run make-video with --fresh") }
     }
 
-    /// A picture by id, in the video's look, or in another with ID@light or ID@dark.
+    /// A picture file, such as a diagram, rather than a render: its name ends in .svg, .png or .jpg.
+    static func isFile(_ name: String) -> Bool {
+        [".svg", ".png", ".jpg", ".jpeg"].contains { name.lowercased().hasSuffix($0) }
+    }
+
+    /// An SVG is drawn by macOS at twice its size; a PNG or JPEG counts a pixel as a point.
+    func file(_ path: String) -> (image: CGImage, scale: CGFloat) {
+        if let image = cache[path] { return (image, path.lowercased().hasSuffix(".svg") ? 2 : 1) }
+        guard FileManager.default.fileExists(atPath: path) else { fail("no picture at \(path)") }
+        guard path.lowercased().hasSuffix(".svg") else {
+            let image = loadImage(path)
+            cache[path] = image
+            return (image, 1)
+        }
+        guard let svg = NSImage(contentsOf: URL(fileURLWithPath: path)), svg.size.width > 0 else { fail("macOS cannot draw \(path)") }
+        let canvas = Canvas(CGSize(width: svg.size.width * 2, height: svg.size.height * 2))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas.context, flipped: true)
+        svg.draw(in: CGRect(origin: .zero, size: canvas.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
+        let image = canvas.image()
+        cache[path] = image
+        return (image, 2)
+    }
+
+    /// A picture by id, in the video's look, or in another with ID@light or ID@dark; or a
+    /// picture file by its path from the repository.
     func picture(_ name: String) -> (image: CGImage, scale: CGFloat) {
+        if Renders.isFile(name) { return file(name) }
+        var name = name
+        for folder in ["surfaces/", "motion/"] where name.hasPrefix(folder) { name.removeFirst(folder.count) }
         let parts = name.split(separator: "@").map(String.init)
         let id = parts[0]
         let wanted = parts.count > 1 ? parts[1] : look
@@ -368,12 +478,13 @@ final class Renders {
             if !scene.motion.isEmpty { _ = motion(scene.motion) }
         }
         if let thumbnail = video.thumbnail { _ = picture(thumbnail.picture) }
+        if !video.thumbnailBackground.isEmpty { _ = picture(video.thumbnailBackground) }
     }
 }
 
 // MARK: Narration and timing
 
-let lead = 0.5, gap = 0.35, tail = 0.8, fade = 0.4
+let lead = 0.5, gap = 0.35, tail = 0.8
 
 final class Voice {
     let video: Video
@@ -466,7 +577,14 @@ func time(_ video: inout Video, voice: Voice, renders: Renders) {
             let frames = Double(renders.motion(scene.motion).count)
             length = max(length, scene.motionStart + frames / scene.fps + tail + 0.6)
         }
-        scene.duration = max(length, scene.hold, 2.0)
+        if scene.seconds > 0 {
+            if length > scene.seconds + 0.05, !scene.cues.isEmpty {
+                warn("line \(scene.line): its narration needs \(String(format: "%.1f", length)) s, and the scene has \(scene.seconds)")
+            }
+            scene.duration = scene.seconds
+        } else {
+            scene.duration = max(length, scene.hold, 2.0)
+        }
         clock += scene.duration
         video.scenes[index] = scene
     }
@@ -506,6 +624,15 @@ struct Caption {
     var text: String
 }
 
+/// A scene's caption shows for the whole scene, from just after the fade into it.
+func sceneCaptions(_ video: Video) -> [Caption] {
+    video.scenes.enumerated().compactMap { index, scene in
+        guard !scene.caption.isEmpty else { return nil }
+        let start = scene.start + (index == 0 ? 0 : video.fade * 0.6)
+        return Caption(start: start, end: scene.start + scene.duration, text: scene.caption.replacingOccurrences(of: "*", with: ""))
+    }
+}
+
 /// Each cue split into pieces short enough for two lines, of about equal length, broken after
 /// a sentence, or a comma, where one is near. Each piece is timed by its share of letters.
 func captions(_ video: Video) -> [Caption] {
@@ -542,7 +669,7 @@ func captions(_ video: Video) -> [Caption] {
             }
         }
     }
-    return result
+    return (result + sceneCaptions(video)).sorted { $0.start < $1.start }
 }
 
 func writeSubtitles(_ list: [Caption], to url: URL) {
@@ -559,15 +686,40 @@ struct Palette {
     var top: NSColor, bottom: NSColor, glow: NSColor
     var text: NSColor, secondary: NSColor, accent: NSColor
     var codeBack: NSColor, codeText: NSColor, captionBack: NSColor, captionText: NSColor, note: NSColor
+    var surface: NSColor, line: NSColor, fault: NSColor
 
     static func of(_ look: String) -> Palette {
         look == "light"
             ? Palette(top: color(0xF4F7FB), bottom: color(0xDCE5EF), glow: color(0x4DF2CF, 0.22),
                       text: color(0x0F1B2B), secondary: color(0x4A5A70), accent: color(0x0A8F7E),
-                      codeBack: color(0x16253A), codeText: color(0xE6F2FF), captionBack: color(0x0F1B2B, 0.82), captionText: color(0xFFFFFF), note: color(0xF2B84D))
+                      codeBack: color(0x16253A), codeText: color(0xE6F2FF), captionBack: color(0x0F1B2B, 0.82), captionText: color(0xFFFFFF), note: color(0xF2B84D),
+                      surface: color(0xFFFFFF), line: color(0xC9D3E0), fault: color(0xB7791F))
             : Palette(top: color(0x0B1320), bottom: color(0x16253A), glow: color(0x4DF2CF, 0.13),
                       text: color(0xF4F7FB), secondary: color(0xA9B6C8), accent: color(0x4DF2CF),
-                      codeBack: color(0x060C16, 0.85), codeText: color(0xCFE9FF), captionBack: color(0x000000, 0.62), captionText: color(0xFFFFFF), note: color(0xF2B84D))
+                      codeBack: color(0x060C16, 0.85), codeText: color(0xCFE9FF), captionBack: color(0x000000, 0.62), captionText: color(0xFFFFFF), note: color(0xF2B84D),
+                      surface: color(0x16253A), line: color(0x2A3B55), fault: color(0xF2B84D))
+    }
+
+    /// The look with the scene list's `color` lines over it.
+    func with(_ colors: [String: [NSColor]]) -> Palette {
+        var result = self
+        for (name, list) in colors {
+            switch name {
+            case "background":
+                result.top = list[0]
+                result.bottom = list.count > 1 ? list[1] : list[0]
+            case "glow": result.glow = list[0]
+            case "surface": result.surface = list[0]
+            case "line": result.line = list[0]
+            case "text": result.text = list[0]
+            case "muted": result.secondary = list[0]
+            case "accent": result.accent = list[0]
+            case "fault": result.fault = list[0]
+            case "caption": result.captionBack = list[0]
+            default: break
+            }
+        }
+        return result
     }
 }
 
@@ -595,6 +747,16 @@ struct Layout {
         vertical
             ? CGRect(x: 60 * unit, y: 560 * unit, width: size.width - 120 * unit, height: 780 * unit)
             : CGRect(x: 860 * unit, y: 70 * unit, width: size.width - 940 * unit, height: size.height - 140 * unit - captionBand)
+    }
+    /// The picture's focus fills this when the scene has no words beside it.
+    var full: CGRect {
+        vertical
+            ? CGRect(x: 60 * unit, y: 260 * unit, width: size.width - 120 * unit, height: 1160 * unit)
+            : CGRect(x: 80 * unit, y: 60 * unit, width: size.width - 160 * unit, height: size.height - 90 * unit - captionBand)
+    }
+    /// Words alone sit in this: the whole frame above the captions.
+    var words: CGRect {
+        CGRect(x: 0, y: 0, width: size.width, height: size.height - (vertical ? 500 * unit : captionBand))
     }
     /// Pictures are seen through this, with soft edges toward the words.
     var window: CGRect {
@@ -624,7 +786,7 @@ final class Painter {
         self.video = video
         self.renders = renders
         layout = Layout(video)
-        palette = Palette.of(video.look)
+        palette = Palette.of(video.look).with(video.colors)
         self.icon = icon
         background = makeBackground(video.size, glowAt: CGPoint(x: layout.picture.midX, y: layout.picture.midY))
         windowMask = makeMask()
@@ -679,11 +841,18 @@ final class Painter {
         let canvas = Canvas(video.size)
         canvas.draw(background, in: CGRect(origin: .zero, size: video.size))
         let unit = layout.unit
-        if scene.kind == "title" {
-            drawTitle(scene, canvas)
-        } else {
+        switch scene.kind {
+        case "title": drawTitle(scene, canvas)
+        case "quote": drawQuote(scene, canvas)
+        case "number": drawNumber(scene, canvas)
+        case "fault": drawFault(scene, canvas)
+        case "end": drawEnd(scene, canvas)
+        case "card":
             drawBrand(canvas)
-            drawColumn(scene, canvas, centered: scene.kind == "card")
+            drawColumn(scene, canvas, centered: true)
+        default:
+            drawBrand(canvas)
+            if !isFull(scene) { drawColumn(scene, canvas, centered: false) }
         }
         if !scene.note.isEmpty {
             let text = styled(scene.note.uppercased(), size: 22 * unit, weight: .bold, color: color(0x1A1200), kern: 1.2)
@@ -717,6 +886,9 @@ final class Painter {
         let unit = layout.unit
         let width = video.size.width - 240 * unit
         var blocks: [(NSAttributedString, CGFloat)] = []
+        if !scene.ownKicker.isEmpty {
+            blocks.append((styled(scene.ownKicker.uppercased(), size: 30 * unit, weight: .bold, color: palette.accent, align: .center, kern: 3), 22 * unit))
+        }
         let title = styled(scene.title, size: (layout.vertical ? 104 : 96) * unit, weight: .bold, color: palette.text, align: .center, accent: palette.accent)
         blocks.append((title, 18 * unit))
         if !scene.subtitle.isEmpty {
@@ -747,8 +919,9 @@ final class Painter {
         let column = centered ? CGRect(x: 160 * unit, y: 0, width: video.size.width - 320 * unit, height: video.size.height - layout.captionBand) : layout.column
         let align: NSTextAlignment = (layout.vertical || centered) ? .center : .left
         var blocks: [(NSAttributedString, CGFloat)] = []
-        if !scene.kicker.isEmpty {
-            blocks.append((styled(scene.kicker.uppercased(), size: 24 * unit, weight: .bold, color: palette.accent, align: align, kern: 2.4), 18 * unit))
+        let kicker = scene.ownKicker.isEmpty ? scene.kicker : scene.ownKicker
+        if !kicker.isEmpty {
+            blocks.append((styled(kicker.uppercased(), size: 24 * unit, weight: .bold, color: palette.accent, align: align, kern: 2.4), 18 * unit))
         }
         if !scene.head.isEmpty {
             blocks.append((styled(scene.head, size: (layout.vertical ? 68 : 62) * unit, weight: .bold, color: palette.text, align: align, lineHeight: 1.05, accent: palette.accent), 30 * unit))
@@ -766,6 +939,115 @@ final class Painter {
             y += box.height + space
         }
         drawCode(scene.code, canvas, at: CGPoint(x: align == .left ? column.minX : column.midX, y: y), width: codeWidth, centered: align != .left)
+    }
+
+    /// A scene with no words of its own beside the picture: the picture takes the frame.
+    func isFull(_ scene: Scene) -> Bool {
+        scene.head.isEmpty && scene.lines.isEmpty && scene.code.isEmpty
+    }
+
+    /// Blocks of words, one above the other, centered in the area.
+    func stack(_ blocks: [(NSAttributedString, CGFloat)], in area: CGRect, width: CGFloat, x: CGFloat, _ canvas: Canvas) -> CGRect {
+        var height: CGFloat = 0
+        for (index, (text, space)) in blocks.enumerated() { height += measure(text, width: width).height + (index < blocks.count - 1 ? space : 0) }
+        var y = area.minY + (area.height - height) / 2
+        let top = y
+        for (text, space) in blocks {
+            let box = measure(text, width: width)
+            canvas.words(text, in: CGRect(x: x, y: y, width: width, height: box.height))
+            y += box.height + space
+        }
+        return CGRect(x: x, y: top, width: width, height: height)
+    }
+
+    func wordsArea(_ scene: Scene) -> CGRect {
+        scene.caption.isEmpty && scene.cues.isEmpty ? CGRect(origin: .zero, size: video.size) : layout.words
+    }
+
+    /// A sentence from a file, with its label above and a large quotation mark.
+    func drawQuote(_ scene: Scene, _ canvas: Canvas) {
+        let unit = layout.unit
+        let width = min(1440 * unit, video.size.width - 200 * unit)
+        let x = (video.size.width - width) / 2
+        let label = scene.parts.count > 1 ? scene.parts[0] : scene.ownKicker
+        let sentence = scene.parts.last ?? ""
+        var blocks: [(NSAttributedString, CGFloat)] = []
+        if !label.isEmpty { blocks.append((styled(label, size: 30 * unit, weight: .semibold, color: palette.accent, kern: 0.6), 34 * unit)) }
+        blocks.append((styled(sentence, size: (layout.vertical ? 60 : 54) * unit, weight: .medium, color: palette.text, lineHeight: 1.2, accent: palette.accent), 0))
+        let placed = stack(blocks, in: wordsArea(scene), width: width, x: x, canvas)
+        let mark = styled("\u{201C}", size: 220 * unit, weight: .heavy, color: palette.accent.withAlphaComponent(0.35))
+        canvas.words(mark, in: CGRect(x: x - 110 * unit, y: placed.minY - 120 * unit, width: 200 * unit, height: 260 * unit))
+    }
+
+    /// One large figure with its label, or up to three side by side on tiles.
+    func drawNumber(_ scene: Scene, _ canvas: Canvas) {
+        let unit = layout.unit
+        let area = wordsArea(scene)
+        let count = max(scene.figures.count, 1)
+        var top = area.minY
+        if !scene.ownKicker.isEmpty {
+            let kicker = styled(scene.ownKicker.uppercased(), size: 28 * unit, weight: .bold, color: palette.accent, align: .center, kern: 3)
+            let box = measure(kicker, width: area.width)
+            let y = area.minY + area.height * (count == 1 ? 0.2 : 0.16)
+            canvas.words(kicker, in: CGRect(x: 0, y: y, width: area.width, height: box.height))
+            top = y + box.height
+        }
+        let body = CGRect(x: area.minX, y: top, width: area.width, height: area.maxY - top)
+        if count == 1, let figure = scene.figures.first {
+            let blocks = [
+                (styled(figure.value, size: (layout.vertical ? 200 : 220) * unit, weight: .heavy, color: palette.accent, align: .center, lineHeight: 1), 18 * unit),
+                (styled(figure.label, size: 40 * unit, weight: .medium, color: palette.secondary, align: .center), CGFloat(0)),
+            ]
+            _ = stack(blocks, in: body, width: area.width - 200 * unit, x: 100 * unit, canvas)
+            return
+        }
+        let gapSize = 40 * unit
+        let tileWidth = min(480 * unit, (video.size.width - 240 * unit - gapSize * CGFloat(count - 1)) / CGFloat(count))
+        let tileHeight = 380 * unit
+        var x = (video.size.width - (tileWidth * CGFloat(count) + gapSize * CGFloat(count - 1))) / 2
+        let y = body.minY + (body.height - tileHeight) / 2
+        for figure in scene.figures {
+            let tile = CGRect(x: x, y: y, width: tileWidth, height: tileHeight)
+            canvas.fill(tile, palette.line, radius: 30 * unit)
+            canvas.fill(tile.insetBy(dx: 2 * unit, dy: 2 * unit), palette.surface, radius: 28 * unit)
+            let blocks = [
+                (styled(figure.value, size: 140 * unit, weight: .heavy, color: palette.accent, align: .center, lineHeight: 1), 10 * unit),
+                (styled(figure.label, size: 34 * unit, weight: .medium, color: palette.secondary, align: .center), CGFloat(0)),
+            ]
+            _ = stack(blocks, in: tile, width: tileWidth - 40 * unit, x: x + 20 * unit, canvas)
+            x += tileWidth + gapSize
+        }
+    }
+
+    /// A dated fault: the date, a heading, and lines under it, beside a bar in the fault color.
+    func drawFault(_ scene: Scene, _ canvas: Canvas) {
+        let unit = layout.unit
+        let x = (layout.vertical ? 120 : 260) * unit
+        let width = video.size.width - x - 160 * unit
+        let date = scene.parts.count > 1 ? scene.parts[0] : ""
+        let heading = scene.parts.last ?? ""
+        var blocks: [(NSAttributedString, CGFloat)] = []
+        if !date.isEmpty { blocks.append((styled(date.uppercased(), size: 30 * unit, weight: .bold, color: palette.fault, kern: 3), 20 * unit)) }
+        blocks.append((styled(heading, size: (layout.vertical ? 76 : 84) * unit, weight: .bold, color: palette.text, lineHeight: 1.05, accent: palette.fault), 26 * unit))
+        for line in scene.lines {
+            blocks.append((styled(line, size: 38 * unit, weight: .medium, color: palette.secondary, lineHeight: 1.2), 14 * unit))
+        }
+        let placed = stack(blocks, in: wordsArea(scene), width: width, x: x, canvas)
+        canvas.fill(CGRect(x: x - 48 * unit, y: placed.minY, width: 10 * unit, height: placed.height), palette.fault, radius: 5 * unit)
+    }
+
+    /// The last card: a line, then the studio, its address and a footer.
+    func drawEnd(_ scene: Scene, _ canvas: Canvas) {
+        let unit = layout.unit
+        let width = video.size.width - 240 * unit
+        let parts = scene.parts + Array(repeating: "", count: max(0, 4 - scene.parts.count))
+        var blocks: [(NSAttributedString, CGFloat)] = []
+        if !parts[0].isEmpty { blocks.append((styled(parts[0], size: (layout.vertical ? 76 : 72) * unit, weight: .bold, color: palette.text, align: .center, lineHeight: 1.08, accent: palette.accent), 70 * unit)) }
+        if !parts[1].isEmpty { blocks.append((styled(parts[1], size: 50 * unit, weight: .heavy, color: palette.accent, align: .center), 12 * unit)) }
+        if !parts[2].isEmpty { blocks.append((styled(parts[2], size: 34 * unit, weight: .medium, color: palette.text, align: .center), 56 * unit)) }
+        if !parts[3].isEmpty { blocks.append((styled(parts[3], size: 28 * unit, weight: .medium, color: palette.secondary, align: .center), 0)) }
+        for line in scene.lines { blocks.append((styled(line, size: 28 * unit, weight: .medium, color: palette.secondary, align: .center), 10 * unit)) }
+        _ = stack(blocks, in: wordsArea(scene), width: width, x: 120 * unit, canvas)
     }
 
     func codeText(_ code: [String], width: CGFloat) -> NSAttributedString {
@@ -801,7 +1083,30 @@ final class Painter {
         }
     }
 
+    /// One to three pictures side by side, each fitted to its share of the frame, moving in slowly together.
+    func drawRow(_ scene: Scene, at local: Double, _ canvas: Canvas) {
+        let unit = layout.unit
+        let region = layout.full
+        let count = CGFloat(scene.pictures.count)
+        let gapSize = 48 * unit
+        let cell = (region.width - gapSize * (count - 1)) / count
+        let zoom = 1 + 0.03 * CGFloat(smooth(local / scene.duration))
+        canvas.context.saveGState()
+        canvas.context.translateBy(x: region.midX, y: region.midY)
+        canvas.context.scaleBy(x: zoom, y: zoom)
+        canvas.context.translateBy(x: -region.midX, y: -region.midY)
+        for (index, name) in scene.pictures.enumerated() {
+            let (image, scale) = renders.picture(name)
+            let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+            let fit = min(cell / size.width, region.height / size.height, 2.4 * unit)
+            let x = region.minX + CGFloat(index) * (cell + gapSize) + (cell - size.width * fit) / 2
+            canvas.draw(image, in: CGRect(x: x, y: region.midY - size.height * fit / 2, width: size.width * fit, height: size.height * fit))
+        }
+        canvas.context.restoreGState()
+    }
+
     func drawPicture(_ scene: Scene, at local: Double, _ canvas: Canvas) {
+        if scene.kind == "row" { return drawRow(scene, at: local, canvas) }
         var layers: [(name: String, alpha: CGFloat)] = []
         if !scene.motion.isEmpty {
             let frames = renders.motion(scene.motion)
@@ -819,8 +1124,9 @@ final class Painter {
             }
         }
         guard !layers.isEmpty else { return }
+        let full = isFull(scene)
         canvas.context.saveGState()
-        canvas.context.clip(to: CGRect(origin: .zero, size: video.size), mask: windowMask)
+        if !full { canvas.context.clip(to: CGRect(origin: .zero, size: video.size), mask: windowMask) }
         for layer in layers {
             let (image, scale) = renders.picture(layer.name)
             let whole = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
@@ -833,7 +1139,13 @@ final class Painter {
                 let zoom = 1 + 0.04 * CGFloat(smooth(local / scene.duration))
                 focus = focus.insetBy(dx: focus.width * (1 - 1 / zoom) / 2, dy: focus.height * (1 - 1 / zoom) / 2)
             }
-            let region = layout.picture
+            var region = full ? layout.full : layout.picture
+            if full, Renders.isFile(layer.name) {
+                // A diagram the size of the frame fills it; a part of one fills the frame above the captions.
+                region = scene.focus.isEmpty || video.captions != "burn"
+                    ? CGRect(origin: .zero, size: video.size)
+                    : CGRect(x: 0, y: 0, width: video.size.width, height: video.size.height - layout.captionBand - 70 * layout.unit)
+            }
             let fit = min(region.width / focus.width, region.height / focus.height)
             let drawn = CGRect(x: region.midX - (focus.midX - whole.minX) * fit, y: region.midY - (focus.midY - whole.minY) * fit,
                                width: whole.width * fit, height: whole.height * fit)
@@ -846,13 +1158,20 @@ final class Painter {
         if captionImages[text] == nil {
             let unit = layout.unit
             let area = layout.caption
-            let words = styled(text, size: (layout.vertical ? 46 : 40) * unit, weight: .semibold, color: palette.captionText, align: .center, lineHeight: 1.15)
+            // Two lines at most: a long caption gets a smaller size.
+            var size = (layout.vertical ? 46 : 40) * unit
+            var words = styled(text, size: size, weight: .semibold, color: palette.captionText, align: .center, lineHeight: 1.15)
+            let one = measure(styled("Ag", size: size, weight: .semibold, color: palette.captionText, lineHeight: 1.15), width: 1000).height
+            while measure(words, width: area.width - 56 * unit).height > one * 2.3 * size / ((layout.vertical ? 46 : 40) * unit), size > 26 * unit {
+                size -= 2 * unit
+                words = styled(text, size: size, weight: .semibold, color: palette.captionText, align: .center, lineHeight: 1.15)
+            }
             let box = measure(words, width: area.width - 56 * unit)
-            let size = CGSize(width: box.width + 56 * unit, height: box.height + 28 * unit)
-            let piece = Canvas(size)
-            piece.fill(CGRect(origin: .zero, size: size), palette.captionBack, radius: 16 * unit)
+            let pill = CGSize(width: box.width + 56 * unit, height: box.height + 28 * unit)
+            let piece = Canvas(pill)
+            piece.fill(CGRect(origin: .zero, size: pill), palette.captionBack, radius: 16 * unit)
             piece.words(words, in: CGRect(x: 28 * unit, y: 14 * unit, width: box.width, height: box.height))
-            let rect = CGRect(x: area.midX - size.width / 2, y: layout.vertical ? area.minY : area.midY - size.height / 2, width: size.width, height: size.height)
+            let rect = CGRect(x: area.midX - pill.width / 2, y: layout.vertical ? area.minY : area.midY - pill.height / 2, width: pill.width, height: pill.height)
             captionImages[text] = (piece.image(), rect)
         }
         let (image, rect) = captionImages[text]!
@@ -867,21 +1186,32 @@ final class Painter {
         let canvas = Canvas(size)
         let unit = min(size.width, size.height) / 720
         if let backgroundPath {
-            canvas.draw(loadImage(backgroundPath), in: CGRect(origin: .zero, size: size))
+            canvas.draw(renders.picture(backgroundPath).image, in: CGRect(origin: .zero, size: size))
         } else {
             canvas.draw(makeBackground(size, glowAt: CGPoint(x: size.width * 0.72, y: size.height * 0.5)), in: CGRect(origin: .zero, size: size))
         }
         let (image, scale) = renders.picture(thumb.picture)
         let whole = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let focus = thumb.focus ?? whole
+        if let at = thumb.at {
+            // The part of the picture placed exactly, in pixels of the thumbnail.
+            let fit = at.width / focus.width
+            canvas.context.saveGState()
+            canvas.context.clip(to: CGRect(x: at.minX, y: at.minY, width: at.width, height: focus.height * fit))
+            canvas.draw(image, in: CGRect(x: at.minX - focus.minX * fit, y: at.minY - focus.minY * fit, width: whole.width * fit, height: whole.height * fit))
+            canvas.context.restoreGState()
+        }
         let region = video.vertical
             ? CGRect(x: 40 * unit, y: size.height * 0.42, width: size.width - 80 * unit, height: size.height * 0.52)
             : CGRect(x: size.width * 0.50, y: 30 * unit, width: size.width * 0.48, height: size.height - 60 * unit)
         let fit = min(region.width / focus.width, region.height / focus.height)
-        canvas.context.saveGState()
-        canvas.context.clip(to: video.vertical ? region : region.insetBy(dx: -40 * unit, dy: -30 * unit))
-        canvas.draw(image, in: CGRect(x: region.midX - focus.midX * fit, y: region.midY - focus.midY * fit, width: whole.width * fit, height: whole.height * fit))
-        canvas.context.restoreGState()
+        if thumb.at == nil {
+            canvas.context.saveGState()
+            canvas.context.clip(to: video.vertical ? region : region.insetBy(dx: -40 * unit, dy: -30 * unit))
+            canvas.draw(image, in: CGRect(x: region.midX - focus.midX * fit, y: region.midY - focus.midY * fit, width: whole.width * fit, height: whole.height * fit))
+            canvas.context.restoreGState()
+        }
+        guard !thumb.text.isEmpty else { return savePNG(canvas.image(), url.path) }
         let column = video.vertical
             ? CGRect(x: 60 * unit, y: 150 * unit, width: size.width - 120 * unit, height: size.height * 0.36)
             : CGRect(x: 56 * unit, y: 0, width: size.width * 0.47 - 56 * unit, height: size.height)
@@ -919,7 +1249,7 @@ final class Painter {
             var label = "\(index + 1)  ·  \(clock(scene.start))  ·  \(String(format: "%.1f", scene.duration)) s"
             if !scene.chapter.isEmpty { label += "  ·  chapter: \(scene.chapter)" }
             let lines = NSMutableAttributedString(attributedString: styled(label + "\n", size: 17, weight: .bold, color: color(0x0A8F7E)))
-            lines.append(styled(scene.cues.joined(separator: " "), size: 15, color: color(0x24344A), lineHeight: 1.15))
+            lines.append(styled((scene.cues + [scene.caption]).filter { !$0.isEmpty }.joined(separator: " ").replacingOccurrences(of: "*", with: ""), size: 15, color: color(0x24344A), lineHeight: 1.15))
             canvas.words(lines, in: CGRect(x: x, y: y + tileHeight + 10, width: tileWidth, height: textHeight - 14))
         }
         savePNG(canvas.image(), url.path)
@@ -955,11 +1285,11 @@ func encode(_ video: Video, painter: Painter, audio: URL?, from: Double, until: 
         while scene < video.scenes.count - 1, t >= video.scenes[scene + 1].start { scene += 1 }
         let local = t - video.scenes[scene].start
         painter.frame(scene, at: local, global: t, into: canvas, captionsOn: list)
-        if scene > 0, local < fade {
+        if scene > 0, local < video.fade {
             let before = video.scenes[scene - 1]
             painter.frame(scene - 1, at: before.duration, global: t, into: previous, captionsOn: [])
             let incoming = canvas.image()
-            previous.draw(incoming, in: CGRect(origin: .zero, size: video.size), alpha: CGFloat(smooth(local / fade)))
+            previous.draw(incoming, in: CGRect(origin: .zero, size: video.size), alpha: CGFloat(smooth(local / video.fade)))
             write(previous, to: pipe)
         } else {
             write(canvas, to: pipe)
@@ -1004,7 +1334,8 @@ func writeScript(_ video: Video, total: Double, to url: URL) {
     for (index, scene) in video.scenes.enumerated() {
         if !scene.chapter.isEmpty { text += "\n== \(scene.chapter) (\(clock(scene.start)))\n" }
         text += "\n[\(index + 1)] \(clock(scene.start)), \(String(format: "%.1f", scene.duration)) s"
-        let shown = (scene.kind == "title" ? " · title: \(scene.title)" : (scene.head.isEmpty ? "" : " · on screen: \(scene.head)"))
+        let words = scene.kind == "title" ? scene.title : !scene.head.isEmpty ? scene.head : ["quote", "fault", "end"].contains(scene.kind) ? scene.parts.joined(separator: " / ") : scene.figures.map { "\($0.value) \($0.label)" }.joined(separator: " / ")
+        let shown = words.isEmpty ? "" : " · \(scene.kind == "title" ? "title" : "on screen"): \(words)"
         text += shown.replacingOccurrences(of: "*", with: "")
         if !scene.note.isEmpty { text += " · NOTE: \(scene.note)" }
         text += "\n"
@@ -1012,6 +1343,7 @@ func writeScript(_ video: Video, total: Double, to url: URL) {
             number += 1
             text += String(format: "  %02d  ", number) + cue.replacingOccurrences(of: "*", with: "") + "\n"
         }
+        if !scene.caption.isEmpty { text += "  caption: " + scene.caption.replacingOccurrences(of: "*", with: "") + "\n" }
     }
     try? Data(text.utf8).write(to: url)
 }
@@ -1046,7 +1378,8 @@ renders.check(video)
 let voice = Voice(video, out: out)
 time(&video, voice: voice, renders: renders)
 let total = video.scenes.last.map { $0.start + $0.duration } ?? 0
-let painter = Painter(video, renders: renders, icon: iconPath.map(loadImage))
+let chosenIcon = video.icon == "none" ? nil : video.icon.isEmpty ? iconPath : video.icon
+let painter = Painter(video, renders: renders, icon: chosenIcon.map(loadImage))
 let voiceLabel = video.voice == "say" ? "voice: \(video.voiceName)" : video.voice == "files" ? "voice: recorded" : "captions only"
 let base = out.appendingPathComponent(video.name).path
 
