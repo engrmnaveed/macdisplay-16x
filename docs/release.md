@@ -237,7 +237,7 @@ In a rehearsal, made-up answers in the shape of notarytool's stand in for Apple'
 
 - runs the self-test and the rehearsed release;
 - rehearses notarization with each made-up answer, and makes sure only an accepted one goes on to an archive;
-- checks that no script sets a name zsh already has, such as `status`, `path` or `commands`;
+- checks that no script sets a name zsh already has, such as `status`, `path` or `commands`, from a fixed list ([scripts/fixtures/zsh-parameters.txt](../scripts/fixtures/zsh-parameters.txt)) so the answer does not depend on who runs it; `IFS` and the locale names may be set for one command, as in `LC_ALL=C sort`;
 - checks that a stop the scripts do not report themselves ends with one FAILED line, including the first signed run's own bug put back into a copy of the script;
 - makes sure the check says no to a changed file, a changed executable, get-task-allow, no hardened runtime and AppleDouble files, and yes to a larger signature.
 

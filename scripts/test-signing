@@ -125,21 +125,18 @@ expect_stop "an unknown made-up answer" "DISPLAY16X_REHEARSAL_NOTARY is not one 
 
 say "Names zsh already has:"
 # A variable of these scripts must not be one of zsh's own parameters: the owner's first
-# notarization stopped on "read-only variable: status". zsh's special parameters, with the
-# modules that add some loaded, and those zshparam(1) reserves by convention or sets for =~.
-# IFS is left out: it is zsh's to be set, as for one read.
-zsh_names="$(zsh -f -c '
-    for module in zsh/parameter zsh/datetime zsh/system zsh/mapfile zsh/zleparameter zsh/langinfo \
-        zsh/sched zsh/watch zsh/termcap zsh/terminfo zsh/random; do
-        zmodload $module 2>/dev/null
-    done
-    for name in ${(k)parameters}; do
-        [[ ${parameters[$name]} == *special* && $name != IFS ]] && print -r -- $name
-    done
-')"$'\nREPLY\nreply\nMATCH\nmatch\nMBEGIN\nmbegin\nMEND\nmend'
+# notarization stopped on "read-only variable: status". The names come from a fixed list,
+# scripts/fixtures/zsh-parameters.txt, not from the zsh that runs this test, so the answer is
+# the same wherever it runs: zsh lists some special parameters only when they are set in the
+# environment (LC_ALL is set on GitHub's runners and not on the owner's Mac), and the modules
+# and the version of zsh may differ. The list's header says how it was made.
+zsh_names="$(grep -v '^#' scripts/fixtures/zsh-parameters.txt)"
 # The names each script sets: in declarations, assignments, for loops and read.
 set_names() {
-    awk '
+    # q is a single quote, which the program cannot hold itself. one_command is a value, quoted
+    # or not, followed by a command word.
+    awk -v q="'" '
+        BEGIN { one_command = "^(" q "[^" q "]*" q "|\"[^\"]*\"|[^ \t;|&" q "\"])*[ \t]+[A-Za-z_]" }
         /^[ \t]*#/ || /# a deliberate stop/ { next }
         {
             line = $0
@@ -155,8 +152,14 @@ set_names() {
             while (match(line, /(^[ \t]*|[;&|{(][ \t]*|(then|do|else)[ \t]+)[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=/)) {
                 word = substr(line, RSTART, RLENGTH)
                 sub(/(\[[^]]*\])?\+?=$/, "", word); sub(/.*[^A-Za-z0-9_]/, "", word)
-                print word
                 line = substr(line, RSTART + RLENGTH)
+                # IFS and the locale parameters are there to be set for one command, as in
+                # IFS="|" read or LC_ALL=C sort: such a prefix, a value and then a command word,
+                # is let through for these names only. Any other prefix, such as status=x
+                # command, counts as setting the name.
+                if (word ~ /^(IFS|LANG|LC_ALL|LC_COLLATE|LC_CTYPE|LC_MESSAGES|LC_NUMERIC|LC_TIME)$/ &&
+                    line ~ one_command) continue
+                print word
             }
             line = $0
             while (match(line, /(^[ \t]*|[;&|{(][ \t]*|(then|do|else)[ \t]+)(for|read)( +-[A-Za-z]+)*( +[A-Za-z_][A-Za-z0-9_]*)+/)) {
