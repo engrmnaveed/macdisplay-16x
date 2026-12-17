@@ -1140,7 +1140,27 @@ Apple's answer was Accepted. The owner read it himself afterwards, with `plutil 
 - Apple's notary service accepts this app, with its private interface lookups and no entitlements;
 - notarytool's JSON answer to `submit --wait --output-format json` has a `status` key that `plutil` reads as the script does.
 
-Still open, because the script stopped before them: the `id` key of that answer, `notarytool log`, stapling, the archive made again from the stapled app, `stapler validate` and Gatekeeper's answer. The owner's next `scripts/sign-release notarize` is where they first run.
+Still open, because the script stopped before them: the `id` key of that answer, `notarytool log`, stapling, the archive made again from the stapled app, `stapler validate` and Gatekeeper's answer. The second run, below, settled all of them but the `id` key and `notarytool log`.
+
+### The second signed run (18 December 2026, the owner at this Mac)
+
+The owner ran `scripts/sign-release notarize` again, on `main` with the fix, on a local build of 0.5.3. Reported by the planning session from the script's own lines on his screen; no agent read its log or its files.
+
+What its lines show:
+
+- The identity was found again, and on the signed app every answer before notarization was yes, as in the first run.
+- Apple's answer was read as accepted: "Notarization accepted: yes".
+- `stapler staple` attached the ticket, and the stapled app was archived again with `ditto`.
+- The archive, unpacked again as users get it, answered yes to everything:
+  - the signature still verifies;
+  - the Developer ID requirement, the hardened runtime, the secure timestamp, no get-task-allow and the signing identifiers are all as before;
+  - the same private interfaces resolve;
+  - `stapler validate` says the ticket is stapled;
+  - `syspolicy_check distribution` accepts it. Its manual does not give its exit status; it exited 0 on this app, which it accepts.
+  - It is the same build as the unsigned one apart from the signatures, so stapling added no file but those the comparison leaves out.
+- Nothing was uploaded to GitHub.
+
+What its lines do not show: whether the `id` key of notarytool's answer was read and Apple's log fetched, since the script goes on to "accepted" without them. Not yet done: opening the stapled app, with a monitor or without. Never run yet: downloading GitHub's build of a tag, the draft release, Publish's Developer ID steps, and choosing between two certificates of the team.
 
 ## Running the probes
 

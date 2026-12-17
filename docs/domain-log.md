@@ -6,6 +6,12 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · Display 16X notarized and stapled
+
+- **The second run of `scripts/sign-release notarize`**, on the owner's Mac with the fix, ran to the end on a local build of 0.5.3. Apple accepted the app, the ticket was stapled, and the archive made again from the stapled app answered yes to everything as users get it: the Developer ID signature, the hardened runtime, the secure timestamp, the ticket, Gatekeeper's answer, and the same build as the unsigned one apart from its signatures.
+- **So a release can be signed and notarized as designed.** What the stapled app does when it is opened has not been seen yet, nor how macOS and Homebrew treat the first update from an ad hoc version to a signed one. The first signed release, 0.5.4, is being prepared.
+- **Still open:** whether notarytool's answer gave the submission's id and Apple's log was fetched (the script's lines do not say); downloading GitHub's build, the draft release and Publish's Developer ID steps, which 0.5.4's own run is the first to reach; and choosing between two certificates of the team.
+
 ## 18 December 2026 · The first signing with the Developer ID
 
 - **What worked, on the owner's Mac with his Developer ID** (`scripts/sign-release notarize`, a local build): the identity was found from the Team ID and the kind alone; both executables satisfied the Developer ID requirement; the hardened runtime and a secure timestamp were on; and the signed app was still the same build as the unsigned one, apart from its signatures. So the "same build" rule of 17 December holds for a real Developer ID signature, not only for ad hoc ones of other sizes.
