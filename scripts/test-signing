@@ -60,10 +60,214 @@ signed_copy() {
 say "Settings and identity choice:"
 scripts/sign-release --self-test
 
+# The folders the rehearsals below leave in dist/sign-release are removed at the end.
+before_runs=(dist/sign-release/*(N))
+
 say "The release steps, rehearsed:"
 unset DISPLAY16X_SIGNING_LOG
 scripts/sign-release --rehearse release "$version" "$zip"
 export DISPLAY16X_SIGNING_LOG="$work/signing.log"
+
+# Runs scripts/sign-release (or another copy of it, SCRIPT) to notarize a copy of the build,
+# rehearsed, with Apple's answer made up as PICK, and keeps what it printed.
+rehearse_notarize() {
+    local script="$1" pick="$2" code=0
+    rm -rf "$work/notarize"
+    mkdir -p "$work/notarize"
+    ditto -x -k "$zip" "$work/notarize"
+    DISPLAY16X_REHEARSAL_NOTARY="$pick" "$script" --rehearse notarize "$work/notarize/Display 16X.app" \
+        > "$work/printed.txt" 2>&1 || code=$?
+    return "$code"
+}
+
+# The run must stop with exactly one FAILED line, the one given, and, if a question is given,
+# "<question>: no" before it.
+expect_stop() {
+    local label="$1" failed="$2" question="${3:-}"
+    if [[ "$(grep -c '^FAILED' "$work/printed.txt")" != 1 ]]; then
+        say "test-signing: $label: not exactly one FAILED line"
+        sed 's/^/  /' "$work/printed.txt"
+        problems=$(( problems + 1 ))
+    elif ! grep -q "^FAILED: $failed" "$work/printed.txt"; then
+        say "test-signing: $label: the FAILED line is not \"$failed\""
+        sed 's/^/  /' "$work/printed.txt"
+        problems=$(( problems + 1 ))
+    elif [[ -n "$question" ]] && ! grep -qx "$question: no" "$work/printed.txt"; then
+        say "test-signing: $label: no \"$question: no\" answer"
+        problems=$(( problems + 1 ))
+    elif grep -q '^Archive: ' "$work/printed.txt"; then
+        say "test-signing: $label: it went on to make an archive"
+        problems=$(( problems + 1 ))
+    else
+        say "As expected, $label stops it with its own FAILED line."
+    fi
+}
+
+say "Notarization, rehearsed with each answer Apple can give:"
+if rehearse_notarize scripts/sign-release accepted && grep -qx "Notarization accepted: yes" "$work/printed.txt" &&
+    grep -q '^Archive: ' "$work/printed.txt"; then
+    say "As expected, an accepted answer goes on to the ticket, the archive and its check."
+else
+    say "test-signing: an accepted answer did not go on to the archive"
+    sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+fi
+rehearse_notarize scripts/sign-release invalid || true
+expect_stop "an answer of Invalid" "Apple did not accept the app." "Notarization accepted"
+rehearse_notarize scripts/sign-release in-progress || true
+expect_stop "an answer still in progress" "Apple had not answered within 30 minutes." "Notarization accepted"
+rehearse_notarize scripts/sign-release unreadable || true
+expect_stop "an answer that cannot be read" "notarytool's answer could not be read" "Notarization accepted"
+rehearse_notarize scripts/sign-release disagree || true
+expect_stop "a log that disagrees with the answer" "notarytool's answer could not be read" "Notarization accepted"
+rehearse_notarize scripts/sign-release maybe || true
+expect_stop "an unknown made-up answer" "DISPLAY16X_REHEARSAL_NOTARY is not one of"
+
+say "Names zsh already has:"
+# A variable of these scripts must not be one of zsh's own parameters: the owner's first
+# notarization stopped on "read-only variable: status". The names come from a fixed list,
+# scripts/fixtures/zsh-parameters.txt, not from the zsh that runs this test, so the answer is
+# the same wherever it runs: zsh lists some special parameters only when they are set in the
+# environment (LC_ALL is set on GitHub's runners and not on the owner's Mac), and the modules
+# and the version of zsh may differ. The list's header says how it was made.
+zsh_names="$(grep -v '^#' scripts/fixtures/zsh-parameters.txt)"
+# The names each script sets: in declarations, assignments, for loops and read.
+set_names() {
+    # q is a single quote, which the program cannot hold itself. one_command is a value, quoted
+    # or not, followed by a command word.
+    awk -v q="'" '
+        BEGIN { one_command = "^(" q "[^" q "]*" q "|\"[^\"]*\"|[^ \t;|&" q "\"])*[ \t]+[A-Za-z_]" }
+        /^[ \t]*#/ || /# a deliberate stop/ { next }
+        {
+            line = $0
+            while (match(line, /(^|[^A-Za-z0-9_$-])(local|typeset|integer|float|declare|readonly|export)( +-[A-Za-z]+)*( +[A-Za-z_][A-Za-z0-9_]*(=[^ ;]*)?)+/)) {
+                n = split(substr(line, RSTART, RLENGTH), words, / +/)
+                for (i = 1; i <= n; i++) {
+                    word = words[i]; sub(/=.*/, "", word)
+                    if (word ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && word !~ /^(local|typeset|integer|float|declare|readonly|export)$/) print word
+                }
+                line = substr(line, RSTART + RLENGTH)
+            }
+            line = $0
+            while (match(line, /(^[ \t]*|[;&|{(][ \t]*|(then|do|else)[ \t]+)[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=/)) {
+                word = substr(line, RSTART, RLENGTH)
+                sub(/(\[[^]]*\])?\+?=$/, "", word); sub(/.*[^A-Za-z0-9_]/, "", word)
+                line = substr(line, RSTART + RLENGTH)
+                # IFS and the locale parameters are there to be set for one command, as in
+                # IFS="|" read or LC_ALL=C sort: such a prefix, a value and then a command word,
+                # is let through for these names only. Any other prefix, such as status=x
+                # command, counts as setting the name.
+                if (word ~ /^(IFS|LANG|LC_ALL|LC_COLLATE|LC_CTYPE|LC_MESSAGES|LC_NUMERIC|LC_TIME)$/ &&
+                    line ~ one_command) continue
+                print word
+            }
+            line = $0
+            while (match(line, /(^[ \t]*|[;&|{(][ \t]*|(then|do|else)[ \t]+)(for|read)( +-[A-Za-z]+)*( +[A-Za-z_][A-Za-z0-9_]*)+/)) {
+                n = split(substr(line, RSTART, RLENGTH), words, /[ \t;&|{(]+/)
+                started = 0
+                for (i = 1; i <= n; i++) {
+                    if (words[i] == "for" || words[i] == "read") { started = 1; continue }
+                    if (started && words[i] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && words[i] != "in") print words[i]
+                }
+                line = substr(line, RSTART + RLENGTH)
+            }
+        }
+    ' "$1" | sort -u
+}
+clashes=0
+for file in scripts/sign-release scripts/check-signed-archive scripts/signing-common.zsh \
+    scripts/check-signing-material scripts/test-signing; do
+    for name in $(set_names "$file" | grep -Fxf <(print -r -- "$zsh_names") || true); do
+        say "test-signing: $file sets $name, a parameter zsh already has"
+        clashes=$(( clashes + 1 ))
+    done
+done
+if (( clashes > 0 )); then
+    problems=$(( problems + clashes ))
+else
+    say "As expected, no script sets a name zsh already has."
+fi
+
+say "Stops the scripts do not report themselves:"
+# The guard on its own, with bodies that stop on a read-only parameter; on a failed command in
+# the middle of the body, and in a function the body calls, each with more after it; on a
+# failure after recording what was sent; and on their own reported stop; and one interrupted.
+# With errexit on in the caller, as in every signing script, a failed command must stop the
+# body where it is: nothing after it runs. The first line, set -euo pipefail, is the caller's.
+print -r -- 'set -euo pipefail
+source scripts/signing-common.zsh
+SIGNING_LOG="$1"
+zmodload zsh/system
+helper() {
+    cp /nonexistent/a /nonexistent/b 2>/dev/null
+    print -r -- "CONTINUED in a function after a failed command"
+}
+body() {
+    case "$2" in
+        read-only) local status; status=x ;; # a deliberate stop
+        middle) cp /nonexistent/a /nonexistent/b 2>/dev/null; print -r -- "CONTINUED after a failed command" ;;
+        nested) helper; print -r -- "CONTINUED after a function whose command failed" ;;
+        sent) signing_record "apple: The app was sent to Apple'"'"'s notary service."; false; print -r -- "CONTINUED after sending" ;;
+        reported) print -r -- "FAILED: reported by the body"; signing_record reported; exit 1 ;;
+        interrupted) kill -INT "$sysparams[pid]"; sleep 5 ;;
+    esac
+    print -r -- "CONTINUED to the end of the body"
+}
+signing_guarded "The body" "Nothing had been sent to Apple." body "$@"' > "$work/guard.zsh"
+shown_guard_log="${work/#$HOME/~}/guard.log"
+guard_case() {
+    local label="$1" pick="$2" expected="$3" printed
+    printed="$(zsh "$work/guard.zsh" "$work/guard.log" "$pick" 2>/dev/null)" && {
+        say "test-signing: the guard, $label: the run did not fail"; problems=$(( problems + 1 )); return; }
+    if [[ "$printed" == "$expected" ]]; then
+        say "As expected, the guard prints one FAILED line for $label."
+    else
+        say "test-signing: the guard, $label: printed something else"
+        print -r -- "$printed" | sed 's/^/  /'
+        problems=$(( problems + 1 ))
+    fi
+}
+guard_case "a read-only parameter" read-only \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failed command in the middle of the body" middle \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failed command in a function the body calls" nested \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failure after sending" sent \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. The app was sent to Apple's notary service. Tool output: $shown_guard_log"
+guard_case "a stop the body reported" reported "FAILED: reported by the body"
+guard_case "an interruption" interrupted \
+    "FAILED: The body was interrupted. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+# A caller without errexit keeps its own setting: the guard does not turn it on in the body.
+sed '1s/^set -euo pipefail$/set -uo pipefail/' "$work/guard.zsh" > "$work/guard-without-errexit.zsh"
+if [[ "$(head -1 "$work/guard-without-errexit.zsh")" == "set -uo pipefail" ]] &&
+    printed="$(zsh "$work/guard-without-errexit.zsh" "$work/guard.log" nested 2>/dev/null)" &&
+    [[ "$printed" == *"CONTINUED to the end of the body"* && "$printed" != *FAILED* ]]; then
+    say "As expected, the guard keeps a caller's errexit off."
+else
+    say "test-signing: the guard, a caller without errexit: the guard changed its setting"
+    problems=$(( problems + 1 ))
+fi
+
+# The owner's first notarization stopped on "read-only variable: status" right after Apple's
+# answer, with no FAILED line. The same bug, put back into a copy of the script, must now end
+# with the guard's FAILED line.
+mkdir -p "$work/copy/scripts"
+for file in scripts/*(N); do
+    [[ "${file:t}" == sign-release ]] && continue
+    mkdir -p "$work/copy/${file:h}"
+    ln -s "$ROOT/$file" "$work/copy/$file"
+done
+bug='; local status; status=x' # a deliberate stop
+sed "s/^\\( *\\)read_notary_answer \"\\\$submitted\"\$/&$bug/" scripts/sign-release > "$work/copy/scripts/sign-release"
+chmod +x "$work/copy/scripts/sign-release"
+if ! grep -q 'status=x$' "$work/copy/scripts/sign-release"; then
+    say "test-signing: the bug could not be put back into a copy of sign-release"
+    problems=$(( problems + 1 ))
+else
+    rehearse_notarize "$work/copy/scripts/sign-release" accepted || true
+    expect_stop "the first run's bug, when put back," "The script stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple."
+fi
 
 mkdir -p "$work/case"
 app="$work/case/Display 16X.app"
@@ -174,6 +378,12 @@ else
     sed 's/^/  /' "$work/answers.txt"
     problems=$(( problems + 1 ))
 fi
+
+after_runs=(dist/sign-release/*(N))
+for run in ${after_runs:|before_runs}; do
+    rm -rf "$run"
+done
+rm -rf "$work/copy/dist"
 
 if (( problems > 0 )); then
     say "FAILED: $problems signing test(s)."

@@ -6,6 +6,13 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · The first signing with the Developer ID
+
+- **What worked, on the owner's Mac with his Developer ID** (`scripts/sign-release notarize`, a local build): the identity was found from the Team ID and the kind alone; both executables satisfied the Developer ID requirement; the hardened runtime and a secure timestamp were on; and the signed app was still the same build as the unsigned one, apart from its signatures. So the "same build" rule of 17 December holds for a real Developer ID signature, not only for ad hoc ones of other sizes.
+- **Apple accepted the app.** The account is ready for notarization, and Apple's notary service accepts Display 16X as it is: private interfaces looked up at run time, the hardened runtime, no entitlements. The owner read the answer himself from the file the script had kept.
+- **What did not:** the first notarization stopped right after Apple's answer, on a bug of the script's own, before the answer was read, the ticket stapled or the app archived. It ended without a FAILED line. Two rules follow, both now in the scripts: a stop of the script's own always ends with one fixed line that says whether anything had been sent to Apple; and every line around the calls to Apple runs in the rehearsal, with made-up answers, before the owner runs it.
+- **Still open:** stapling, the ticket and Gatekeeper's answer, which the owner's next notarization run is the first to reach; choosing between two certificates of the team; and everything of a release on GitHub.
+
 ## 17 December 2026 · Releases are signed on the owner's Mac, to GitHub's own build
 
 - **Decided by the owner.** Releases are signed with his Developer ID and notarized by Apple, on his Mac, by one script he runs. The project certificate of decision 12 is skipped: releases go from ad hoc straight to the Developer ID, and the first signed release is 0.5.4. The signed archive is GitHub's own build of the tag, signed again on his Mac, not a local build: his Swift is newer than the runner's, and a local build would ship a binary the tests never ran.

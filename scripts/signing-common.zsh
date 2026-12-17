@@ -69,11 +69,75 @@ answer() {
 
 # Asks a yes or no question on the terminal. Anything but y or yes is no.
 ask() {
-    local reply
+    local typed
     if [[ ! -r /dev/tty ]]; then
         return 1
     fi
     print -rn -- "$1 [y/N] " > /dev/tty
-    read -r reply < /dev/tty || return 1
-    [[ "$reply" == [yY] || "$reply" == [yY][eE][sS] ]]
+    read -r typed < /dev/tty || return 1
+    [[ "$typed" == [yY] || "$typed" == [yY][eE][sS] ]]
+}
+
+# --- Stops the scripts do not report themselves ----------------------------------------------
+#
+# zsh ends a script at once on an error of the script's own, such as a read-only or unset
+# parameter, or a command that fails under set -e inside a function, and then runs neither an
+# EXIT trap nor an always block (measured with zsh 5.9). So each script runs its body in a
+# child shell, and the parent prints one fixed FAILED line when the child ends with a failure
+# it did not report. The child writes what the parent needs to a private state file: that it
+# reported its stop, and what had been sent to Apple by then.
+#
+# The child must not stand on the left of || or &&: zsh ignores errexit in everything run
+# there, the child shell and every function it calls included, so a failed command in the
+# middle of the body would not stop it (measured with zsh 5.9: "( body ) || code=$?" ran on
+# past a failed cp in a function the body called, and returned 0). So the parent turns
+# errexit off only around the child, runs it as a plain command, and the child turns errexit
+# back on when the caller had it on, and only then: it keeps the caller's setting.
+#
+# A name zsh already has, such as status, path or commands, must never be a variable of these
+# scripts: scripts/test-signing checks the names they set.
+
+SIGNING_STATE=""
+
+# Records, for the parent, that the child reported its stop ("reported"), or what had been sent
+# to Apple ("apple: SENTENCE", one of the script's own fixed sentences).
+signing_record() {
+    if [[ -n "$SIGNING_STATE" ]]; then
+        print -r -- "$1" >> "$SIGNING_STATE"
+    fi
+    return 0
+}
+
+# Runs COMMAND..., the script's body, in a child shell and returns its status. SUBJECT names
+# the script in the FAILED line. APPLE is the sentence about Apple to give when the body
+# recorded none, or empty for a script that sends nothing.
+signing_guarded() {
+    local subject="$1" apple="$2" code recorded shown="" errexit=""
+    shift 2
+    [[ -o err_exit ]] && errexit=yes
+    setopt local_options no_err_exit
+    SIGNING_STATE="$(mktemp "${TMPDIR:-/tmp}/display16x-signing-state.XXXXXX")"
+    # The parent waits through an interruption; the child stops and the parent reports it.
+    trap ':' INT TERM HUP
+    (
+        if [[ -n "$errexit" ]]; then
+            setopt err_exit
+        fi
+        trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+        "$@"
+    )
+    code=$?
+    if (( code != 0 )) && ! grep -qx reported "$SIGNING_STATE"; then
+        recorded="$(sed -n 's/^apple: //p' "$SIGNING_STATE" | tail -n 1)"
+        [[ -n "$recorded" ]] && apple="$recorded"
+        [[ -n "$SIGNING_LOG" ]] && shown=" Tool output: $(signing_shown_log)"
+        if (( code == 129 || code == 130 || code == 143 )); then
+            print -r -- "FAILED: $subject was interrupted.${apple:+ $apple}$shown"
+        else
+            print -r -- "FAILED: $subject stopped on an error of its own, not on one of its answers.${apple:+ $apple}$shown"
+        fi
+    fi
+    rm -f "$SIGNING_STATE"
+    SIGNING_STATE=""
+    return "$code"
 }
