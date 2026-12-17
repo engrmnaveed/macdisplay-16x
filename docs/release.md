@@ -241,10 +241,10 @@ In a rehearsal, made-up answers in the shape of notarytool's stand in for Apple'
 - checks that a stop the scripts do not report themselves ends with one FAILED line, including the first signed run's own bug put back into a copy of the script;
 - makes sure the check says no to a changed file, a changed executable, get-task-allow, no hardened runtime and AppleDouble files, and yes to a larger signature.
 
-**What only the owner's signed runs can show**, because no rehearsal reaches it. The first one, `scripts/sign-release notarize` on 18 December 2026, found the identity from the Team ID and the kind, and answered yes to the requirement, the secure timestamp and "same build" on a real Developer ID signature; it then stopped on a bug of the script's own right after Apple's answer, since fixed. Still to be seen:
+**What only the owner's signed runs can show**, because no rehearsal reaches it. The first one, `scripts/sign-release notarize` on 18 December 2026, found the identity from the Team ID and the kind, and answered yes to the requirement, the secure timestamp and "same build" on a real Developer ID signature. Apple accepted the app, and notarytool's JSON answer carried its `status` key as the script reads it. The script then stopped on a bug of its own before it read that answer, since fixed. Still to be seen:
 
 - with two certificates of the team, choosing between them with `security find-certificate` and `openssl`,
-- `notarytool submit` with the profile and `notarytool log`, and the key names `id` and `status` in notarytool's JSON answer, which Apple's pages do not show (the rehearsal reads made-up answers that use them),
+- the key `id` in notarytool's JSON answer, which Apple's pages do not show (the rehearsal reads made-up answers that use it), and `notarytool log`,
 - `stapler staple` and `stapler validate`,
 - `syspolicy_check distribution`,
 - finding the Release run of a tag, downloading its artifact, and making or updating the draft release,

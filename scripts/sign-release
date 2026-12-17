@@ -217,10 +217,10 @@ sent_to_apple() {
     signing_record "apple: $1"
 }
 
-# notarytool's answer to submit --wait, as JSON, into FILE. Its keys "id" and "status" are
-# Verify: Apple's pages show them in notarytool's normal output ("id:", "status: Accepted"),
-# and notarytool(1) names the statuses Accepted, Invalid and Rejected, but no page shows the
-# JSON form.
+# notarytool's answer to submit --wait, as JSON, into FILE. Its key "status" held Accepted on
+# the first signed run (18 December 2026). Its key "id" is Verify: Apple's pages show it only
+# in notarytool's normal output ("id:"), and no page shows the JSON form. notarytool(1) names
+# the statuses Accepted, Invalid and Rejected.
 apple_submit() {
     local submission="$1" file="$2"
     if [[ -n "$rehearse" ]]; then

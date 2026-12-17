@@ -1132,7 +1132,15 @@ What it settled:
   - it is the same build as the unsigned one once both signatures are removed, apart from `__LINKEDIT`'s size in memory.
 - The owner said yes to sending it. notarytool sent it and waited for Apple's answer.
 
-What it did not settle: the script then stopped on a bug of its own (`read-only variable: status`), before it read Apple's answer, so nothing was stapled or archived. Apple's answer to that submission is still open, and so are stapling, `stapler validate` and Gatekeeper's answer. The bug is fixed, and the lines after Apple's answer now run in the rehearsal.
+The script then stopped on a bug of its own (`read-only variable: status`) before it read Apple's answer, so nothing was stapled or archived. The bug is fixed, and the lines after Apple's answer now run in the rehearsal.
+
+Apple's answer was Accepted. The owner read it himself afterwards, with `plutil -extract status raw` on the answer file the script had written before it stopped. That settles three things:
+
+- the account is ready for notarization;
+- Apple's notary service accepts this app, with its private interface lookups and no entitlements;
+- notarytool's JSON answer to `submit --wait --output-format json` has a `status` key that `plutil` reads as the script does.
+
+Still open, because the script stopped before them: the `id` key of that answer, `notarytool log`, stapling, the archive made again from the stapled app, `stapler validate` and Gatekeeper's answer. The owner's next `scripts/sign-release notarize` is where they first run.
 
 ## Running the probes
 
