@@ -18,6 +18,7 @@ How Display 16X was built, told from the development side, for the 16X Brains ch
 - **The studio** is credited as "16X Brains" with 16xbrains.com, at the start and on the end card. No logo.
 - **The repository's address** goes in the YouTube description only, not on screen.
 - **The script** in `scenes.json` was approved as it stands, before the first cut.
+- **The title and the thumbnail** were approved as drafted (`youtube.md`, `thumbnail.svg`).
 
 The diagrams are drawn for macOS's own SVG renderer, which `sips -s format png` uses: attributes only, no stylesheet, no arrow markers, and fonts named in full (Avenir Next Medium, Avenir Next Demi Bold, Avenir Next Heavy). Content stays above y 860 of 1080, because the caption goes below it.
 
