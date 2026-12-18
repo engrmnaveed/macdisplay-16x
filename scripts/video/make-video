@@ -13,7 +13,7 @@
 #
 # Everything goes to renders/video/NAME/, which git ignores. The renders of the app are kept
 # in renders/video/app/ and drawn only when missing or with --fresh.
-# Needs ffmpeg; say and afconvert come with macOS.
+# Needs ffmpeg; say and afconvert come with macOS. `voice ollama` needs Ollama running, with the model.
 set -euo pipefail
 cd "${0:A:h:h:h}"
 

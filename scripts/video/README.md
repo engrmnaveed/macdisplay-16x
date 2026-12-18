@@ -49,6 +49,7 @@ Settings come first; then each scene starts with one of the words in the second 
 | `voice none` | Captions only, timed for reading |
 | `voice say NAME [RATE]` | A macOS voice, as `say -v NAME` (for drafts: see below) |
 | `voice files FOLDER` | Recordings, `01.m4a`, `02.m4a` and on, one per line of narration, numbered as in `NAME-script.txt` |
+| `voice ollama MODEL:TAG [VOICE]` | A speech model in the Ollama running on this Mac, such as `voice ollama phonon:31m-en` (see below) |
 | `captions burn` | Captions drawn on the video; `file` leaves them to the `.srt` |
 | `pronounce WRITTEN = SPOKEN` | How the voice says a word; captions keep the written word |
 | `thumbnail PICTURE [X Y W H] [at X Y WIDTH] [\| TEXT]` | The thumbnail: a render and the part of it to show, beside the words, or placed exactly with `at` (pixels of the thumbnail) |
@@ -119,5 +120,27 @@ add one there when a video needs a new movement.
 ## The voice
 
 The macOS license allows its system voices only for personal, non-commercial use, and rules out
-publishing them. Use `voice say` for drafts and timing only. A published video uses `voice none`
-or `voice files` with a real recording.
+publishing them. Use `voice say` for drafts and timing only.
+
+`voice ollama MODEL:TAG [VOICE]` speaks each `say` line through a speech model in Ollama, as
+`ollama run MODEL [--voice VOICE] -- TEXT`, with the `pronounce` lines applied.
+
+- **Name the model by its exact tag**, as `ollama list` shows it, such as `phonon:31m-en`; never
+  `latest` or a bare name. `ollama show MODEL` lists its voices under Voices; leave VOICE out for
+  the model's default.
+- **Each line is spoken once.** The clip is kept in `renders/video/NAME/voice/` under a key made
+  of the model, the voice and the spoken text, so a changed line is spoken again and nothing else
+  is. A run whose lines are all kept does not ask Ollama at all.
+- **The tool never downloads and never starts anything.** It asks the Ollama server that is
+  already running (at `OLLAMA_HOST`, or 127.0.0.1:11434) before the first line it has to speak,
+  and stops with one sentence when Ollama is not running, has no such model, the model does not
+  speak, or the voice is not one of its voices. Starting Ollama and pulling a model are the
+  scene list author's steps.
+- **The licence is the author's to check.** The tool does not judge a model's licence. Before a
+  voice goes into a published video, read `ollama show MODEL --license` and the model's card, and
+  make sure they allow publishing, as with the system voices above.
+- **Say that the voice is synthetic** in the video's description (in its `.description`), as
+  model cards ask.
+
+A published video uses `voice none`, `voice files` with a real recording, or `voice ollama` with a
+model whose licence allows it.
