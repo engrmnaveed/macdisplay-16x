@@ -9,7 +9,7 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 ## 18 December 2026 · The disk image's plain window does not say what to do
 
 - **What the owner saw** when he opened 0.5.5's downloaded disk image: a plain Finder window with Applications on the left and Display 16X on the right, in the order Finder sorts names, and nothing that says to drag one onto the other. He misses the arrow that other apps' disk images show.
-- **So the next release's image is to open as the customary install window:** the app on the left, Applications on the right, and a picture with an arrow between them. 0.5.5's image stays as it is, since a published release takes no new file. The look is the owner's choice.
+- **An install window with an arrow was designed the same day and then dropped.** The owner decided that the arrow alone is not worth a release: "why we need 0.5.6, if just for that arrow thing, leave it". The disk image stays plain, as in 0.5.5. The design is kept aside, unmerged, in case it is wanted later.
 
 ## 18 December 2026 · The Accessibility permission carried over to 0.5.5
 
