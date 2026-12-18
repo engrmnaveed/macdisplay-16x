@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <!-- The words of the short's thumbnail, on the brand gradient. The app's own strip is laid over it by the scene list's thumbnail line. -->
+  <style>
+    text { font-family: system-ui, -apple-system; font-weight: 800; fill: #F4F7FB; }
+    .accent { fill: #4DF2CF; }
+    .muted { fill: #A9B6C8; font-weight: 600; }
+  </style>
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1320"/><stop offset="1" stop-color="#16253A"/></linearGradient>
+    <radialGradient id="glow" cx="0.72" cy="0.55" r="0.6"><stop offset="0" stop-color="#4DF2CF" stop-opacity="0.16"/><stop offset="1" stop-color="#4DF2CF" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1080" height="1920" fill="url(#back)"/>
+  <rect width="1080" height="1920" fill="url(#glow)"/>
+  <text class="muted" x="540" y="330" font-size="46" text-anchor="middle">Your Mac on an external monitor</text>
+  <text x="540" y="510" font-size="150" text-anchor="middle">Text too big?</text>
+  <text x="540" y="620" font-size="72" text-anchor="middle">Too small?</text>
+  <text class="accent" x="540" y="1290" font-size="92" text-anchor="middle">Pick your size.</text>
+  <text class="accent" x="540" y="1400" font-size="92" text-anchor="middle">Keep it sharp.</text>
+</svg>

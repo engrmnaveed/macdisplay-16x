@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <!-- The words of the guide's thumbnail, on the brand gradient. The app's own strip is laid over it by the scene list's thumbnail line. -->
+  <style>
+    text { font-family: system-ui, -apple-system; font-weight: 800; fill: #F4F7FB; }
+    .accent { fill: #4DF2CF; }
+    .muted { fill: #A9B6C8; font-weight: 600; }
+  </style>
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1320"/><stop offset="1" stop-color="#16253A"/></linearGradient>
+    <radialGradient id="glow" cx="0.72" cy="0.55" r="0.6"><stop offset="0" stop-color="#4DF2CF" stop-opacity="0.16"/><stop offset="1" stop-color="#4DF2CF" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#back)"/>
+  <rect width="1280" height="720" fill="url(#glow)"/>
+  <text class="muted" x="56" y="76" font-size="38">Your Mac on an external monitor</text>
+  <text x="50" y="200" font-size="124">Text too big?</text>
+  <text x="918" y="200" font-size="58">Too small?</text>
+  <text class="accent" x="52" y="300" font-size="76">Pick your size. Keep it sharp.</text>
+</svg>

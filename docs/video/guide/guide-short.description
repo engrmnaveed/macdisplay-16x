@@ -1,12 +1,13 @@
 TITLE
-Your monitor's brightness, in the Mac menu bar
+Text too big or too small on your Mac's external monitor?
 
 DESCRIPTION
-Display 16X changes your external monitor's own brightness from the menu bar, and makes your Mac's brightness and volume keys work on it. Free and open source, for Macs with Apple silicon.
+Display 16X puts every text size your external monitor can show on one strip in the Mac menu bar, the sharp HiDPI sizes macOS hides too. If you don't keep a size, it goes back by itself. It also changes the monitor's own brightness, and makes your Mac's brightness and volume keys work on it. Free and open source, for Macs with Apple silicon.
 
 brew install --cask engrmnaveed/tap/display16x
 https://github.com/engrmnaveed/macdisplay-16x
 
+Every picture of the app in this video is drawn by the app itself, from sample monitors; the other drawings are illustrations.
 The narration is a synthetic voice: the speech model phonon:31m-en (Apache License 2.0), run on a Mac with Ollama.
 
-#mac #macos #monitor
+#mac #macos #hidpi #monitor
