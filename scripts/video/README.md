@@ -62,7 +62,7 @@ Settings come first; then each scene starts with one of the words in the second 
 |---|---|
 | `chapter NAME` | The next scene starts a chapter, for the description's chapter times; its name is shown small above the headline until the next chapter |
 | `title TEXT \| SUBTITLE` | A title card, with the icon |
-| `show PICTURE [PICTURE …]` | Pictures that follow each other in the scene. A render by id (`ID@light` or `ID@dark` overrides the look), or a file ending in `.svg`, `.png` or `.jpg`, such as a diagram. With a headline the picture sits beside it; without, it takes the frame, and a diagram the size of the frame fills it |
+| `show PICTURE [PICTURE …]` | Pictures that follow each other in the scene: a render by id (`ID@light` or `ID@dark` overrides the look), or a file in the repository, such as a diagram (see below). With a headline the picture sits beside it; without, it takes the frame |
 | `row PICTURE [PICTURE PICTURE]` | One to three pictures side by side |
 | `play MOTION [FPS]` | A run of renders, such as `brightness-drag`, played once (24 a second unless given) |
 | `card` | Words only: a headline, with `kicker`, `line` and `code` |
@@ -82,9 +82,27 @@ Settings come first; then each scene starts with one of the words in the second 
 | `hold SECONDS` | The scene lasts at least this long |
 | `note TEXT` | A stamp on the frame, for what is still to be checked |
 
-An SVG is drawn by macOS itself, at twice its size, with the renderer `sips` uses: attributes
-only, fonts by their full names, and no `<image>` (lay an app picture over it with `row` or the
-thumbnail's `at` instead).
+### Pictures from files
+
+A scene names a file by its path from the repository, such as
+`show docs/video/journey/diagrams/engine.svg`. It must end in `.svg`, `.png`, `.jpg` or `.jpeg`,
+lie inside the repository, and be tracked by git (added is enough). Anything else stops the
+run with the reason. Files are taken at two pixels a point, as renders are taken at their own scale.
+
+- **Size:** beside a headline the picture fills 980 × 790 points; draw a diagram for that.
+  Without a headline it takes the frame, and one drawn at 1920 × 1080 fills the frame; keep its
+  content above y 860 when captions are burnt in.
+- **SVG** is drawn by WebKit, in the tool's own process, at the size its `width` and `height` give,
+  on a transparent page. It may use a `<style>` sheet, classes and `style` attributes, the system
+  font (`font-family: system-ui` or `-apple-system`) with `font-weight`, fonts by family or full
+  name (`Avenir Next`, `Avenir Next Demi Bold`), `fill` on a `tspan`, and markers. It may not load
+  anything outside itself: an `<image>` that names a file, a web font, a link. A family named
+  `SF Pro Display` is not found; use `system-ui`. Leave out a background to let the video's show.
+- **PNG and JPEG** are drawn as they are; export them at twice the size in points.
+
+`scripts/video/example.video` uses every kind of scene, with `example-diagram.svg`:
+`scripts/video/make-video scripts/video/example.video --storyboard` is the quick check that
+the tooling still draws them all.
 
 A scene's length is its `seconds`, or else the time its narration needs, at least `hold`. Every
 `say` and `caption` goes into the `.srt`.

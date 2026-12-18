@@ -13,6 +13,7 @@ import CryptoKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import WebKit
 
 // MARK: Small helpers
 
@@ -64,10 +65,14 @@ func savePNG(_ image: CGImage, _ path: String) {
 }
 
 @discardableResult
-func run(_ tool: String, _ arguments: [String]) -> Int32 {
+func run(_ tool: String, _ arguments: [String], quiet: Bool = false) -> Int32 {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = [tool] + arguments
+    if quiet {
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+    }
     do { try process.run() } catch { fail("cannot run \(tool): \(error)") }
     process.waitUntilExit()
     return process.terminationStatus
@@ -403,6 +408,16 @@ struct Entry: Decodable {
     var files: [String: String]
 }
 
+/// Says when WebKit has loaded a page.
+final class SVGPage: NSObject, WKNavigationDelegate {
+    var done = false
+    var failed = false
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done = true }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { done = true; failed = true }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { done = true; failed = true }
+}
+
 final class Renders {
     let folders: [URL]
     var entries: [String: (entry: Entry, folder: URL)] = [:]
@@ -430,24 +445,73 @@ final class Renders {
         [".svg", ".png", ".jpg", ".jpeg"].contains { name.lowercased().hasSuffix($0) }
     }
 
-    /// An SVG is drawn by macOS at twice its size; a PNG or JPEG counts a pixel as a point.
+    /// A picture file at two pixels a point. An SVG is drawn by WebKit at the size its width and
+    /// height give; a PNG or JPEG is taken as drawn at two pixels a point.
     func file(_ path: String) -> (image: CGImage, scale: CGFloat) {
-        if let image = cache[path] { return (image, path.lowercased().hasSuffix(".svg") ? 2 : 1) }
-        guard FileManager.default.fileExists(atPath: path) else { fail("no picture at \(path)") }
-        guard path.lowercased().hasSuffix(".svg") else {
-            let image = loadImage(path)
-            cache[path] = image
-            return (image, 1)
-        }
-        guard let svg = NSImage(contentsOf: URL(fileURLWithPath: path)), svg.size.width > 0 else { fail("macOS cannot draw \(path)") }
-        let canvas = Canvas(CGSize(width: svg.size.width * 2, height: svg.size.height * 2))
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas.context, flipped: true)
-        svg.draw(in: CGRect(origin: .zero, size: canvas.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        NSGraphicsContext.restoreGraphicsState()
-        let image = canvas.image()
+        if let image = cache[path] { return (image, 2) }
+        Renders.checkTracked(path)
+        let image = path.lowercased().hasSuffix(".svg") ? Renders.drawSVG(path) : loadImage(path)
         cache[path] = image
         return (image, 2)
+    }
+
+    /// A picture file must be in the repository and tracked by git (added counts), so that a
+    /// video is made from the repository's files alone.
+    static func checkTracked(_ path: String) {
+        let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).resolvingSymlinksInPath().path
+        let full = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        guard full.hasPrefix(root + "/") else { fail("\(path) is outside the repository; a picture file must be in it") }
+        guard FileManager.default.fileExists(atPath: full) else { fail("no picture at \(path)") }
+        let relative = String(full.dropFirst(root.count + 1))
+        guard run("git", ["ls-files", "--error-unmatch", "--", relative], quiet: true) == 0 else {
+            fail("\(relative) is not tracked by git; add it first")
+        }
+    }
+
+    /// Draws an SVG through WebKit, in this process, on a transparent page: stylesheets, the
+    /// system font with its weights, tspan colors and markers all work. Nothing it names
+    /// outside itself is loaded.
+    static func drawSVG(_ path: String) -> CGImage {
+        let url = URL(fileURLWithPath: path)
+        guard var text = try? String(contentsOf: url, encoding: .utf8), let measured = NSImage(contentsOf: url), measured.size.width > 0 else {
+            fail("cannot read the SVG \(path)")
+        }
+        for pattern in ["<\\?xml[^>]*\\?>", "<!DOCTYPE[^>]*>"] {
+            text = text.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+        }
+        let size = measured.size
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        let web = WKWebView(frame: CGRect(origin: .zero, size: size))
+        web.setValue(false, forKey: "drawsBackground")
+        window.contentView = web
+        let page = SVGPage()
+        web.navigationDelegate = page
+        let style = "html,body{margin:0;padding:0;background:transparent;overflow:hidden}body>svg{display:block;width:\(Int(size.width))px;height:\(Int(size.height))px}"
+        web.loadHTMLString("<!doctype html><html><head><meta charset=\"utf-8\"><style>\(style)</style></head><body>\(text)</body></html>", baseURL: nil)
+        let deadline = Date().addingTimeInterval(30)
+        while !page.done, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        guard page.done, !page.failed else { fail("WebKit did not draw \(path)") }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let configuration = WKSnapshotConfiguration()
+        configuration.rect = CGRect(origin: .zero, size: size)
+        configuration.snapshotWidth = NSNumber(value: Double(size.width))
+        var snapshot: NSImage?
+        var finished = false
+        web.takeSnapshot(with: configuration) { image, _ in
+            snapshot = image
+            finished = true
+        }
+        while !finished, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        guard let snapshot else { fail("WebKit did not draw \(path)") }
+        // Two pixels a point, whatever the scale of the screen.
+        let canvas = Canvas(CGSize(width: size.width * 2, height: size.height * 2))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas.context, flipped: true)
+        snapshot.draw(in: CGRect(origin: .zero, size: canvas.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
+        window.close()
+        return canvas.image()
     }
 
     /// A picture by id, in the video's look, or in another with ID@light or ID@dark; or a
@@ -1126,7 +1190,10 @@ final class Painter {
         guard !layers.isEmpty else { return }
         let full = isFull(scene)
         canvas.context.saveGState()
-        if !full { canvas.context.clip(to: CGRect(origin: .zero, size: video.size), mask: windowMask) }
+        // The soft edge toward the words is for renders, whose edges are empty; a diagram keeps its own.
+        if !full, !layers.allSatisfy({ Renders.isFile($0.name) }) {
+            canvas.context.clip(to: CGRect(origin: .zero, size: video.size), mask: windowMask)
+        }
         for layer in layers {
             let (image, scale) = renders.picture(layer.name)
             let whole = CGRect(x: 0, y: 0, width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
@@ -1378,6 +1445,7 @@ renders.check(video)
 let voice = Voice(video, out: out)
 time(&video, voice: voice, renders: renders)
 let total = video.scenes.last.map { $0.start + $0.duration } ?? 0
+if !video.icon.isEmpty, video.icon != "none" { Renders.checkTracked(video.icon) }
 let chosenIcon = video.icon == "none" ? nil : video.icon.isEmpty ? iconPath : video.icon
 let painter = Painter(video, renders: renders, icon: chosenIcon.map(loadImage))
 let voiceLabel = video.voice == "say" ? "voice: \(video.voiceName)" : video.voice == "files" ? "voice: recorded" : "captions only"
