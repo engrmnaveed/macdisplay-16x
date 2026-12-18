@@ -2,7 +2,7 @@
 
 # 🔠 Text size, resolution and rotation
 
-Pick how large things look on each display, from every size it can show, including the sharp HiDPI sizes macOS leaves out of its own list.
+Pick how large things look on each display: the sharp HiDPI sizes in its own shape with one click in the panel, and every other mode it has from the command line.
 
 | Panel | Display page | Keys | Settings | Command line |
 |:-:|:-:|:-:|:-:|:-:|
@@ -67,7 +67,8 @@ A size that does not exist exactly gets the nearest one, and the reply says how 
 > - The text-size strip, Keep, Revert and the revert on its own were checked on hardware with both test monitors.
 > - Rotation ran once on hardware: 90° on one monitor, left unanswered, and it turned back after 15 seconds with the arrangement unchanged. Keep and the other angles were not run.
 > - Putting a size or rotation back is unit-tested.
-> - The full size list comes from a private macOS interface. If a macOS update removes it, the app falls back to the public list, which lacks some scaled sizes.
+> - The strip has the HiDPI sizes in the display's own shape, from 720 lines up, and ends at the panel's own unscaled size. A display without HiDPI has its plain sizes there. `display16x get modes` lists every mode the display has.
+> - The full size list comes from a private macOS interface, because macOS leaves some scaled HiDPI sizes off the list it gives apps. If a macOS update removes that interface, the app falls back to the shorter list.
 > - For sizes the display does not offer at all, see [More sizes](more-sizes.md).
 
 <p align="center"><sub><a href="brightness-and-volume.md">← Brightness and volume</a> · <a href="../user-guide.md">User guide</a> · <a href="arrangement.md">Arrangement →</a></sub></p>

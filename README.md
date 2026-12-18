@@ -5,7 +5,7 @@
 # Display 16X
 
 **Your external monitors, controlled from the menu bar.**<br>
-Hardware brightness and volume, keys that reach the monitor, every text size it can show, and your desk arranged in a click.
+Hardware brightness and volume, keys that reach the monitor, sharp text sizes, and your desk arranged in a click.
 
 [![Latest release](https://img.shields.io/github/v/release/engrmnaveed/macdisplay-16x?label=release&style=flat-square&color=4DF2CF&labelColor=16253A)](https://github.com/engrmnaveed/macdisplay-16x/releases/latest)
 ![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-4DF2CF?style=flat-square&labelColor=16253A)
@@ -64,7 +64,7 @@ Your Mac's brightness and volume keys reach the monitor under the pointer. Any c
 <td valign="top">
 
 🔠 **Text size and resolution**<br>
-Every size and HiDPI mode, the ones macOS hides too, plus refresh rate and rotation. **Keep** or **Revert**, and it goes back by itself.<br>
+The display's text sizes, sharp HiDPI ones included, one click each, plus refresh rate and rotation. **Keep** or **Revert**, and it goes back by itself.<br>
 <sub>Panel · display page · <code>display16x</code></sub>
 
 </td>
