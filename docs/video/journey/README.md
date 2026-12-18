@@ -34,4 +34,5 @@ The diagrams take the whole frame: 1920 × 1080 points at two pixels a point (`w
 - **The maintainer** is not named or shown, and is called "the maintainer at 16X Brains", as the README says it.
 - **The studio** is credited as "16X Brains" with 16xbrains.com, at the start and on the end card. No logo.
 - **The repository's address** goes in the YouTube description only, not on screen.
+- **The narrated cut** (4:22) was approved by the owner as the final cut, rendered from `93c6fa9`.
 - **The script** was approved as it stood, before the first cut, and so were the title and the thumbnail's words. The first draft was a JSON scene list; it became `journey.video` when the guide video's tool could be used, with the same captions.
