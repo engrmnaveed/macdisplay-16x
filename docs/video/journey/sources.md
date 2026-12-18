@@ -1,6 +1,6 @@
 # Journey video: where every claim comes from
 
-One line per claim the video makes, with the file or command that shows it. File lines are as of `main` at `d3599b9` (17 December 2026), the commit this branch starts from. Numbers are as of that commit and are not rounded. The scene list (`scenes.json`) names each claim by its id.
+One line per claim the video makes, with the file or command that shows it. File lines are as of `main` at `d3599b9` (17 December 2026), the commit this branch starts from. Numbers are as of that commit and are not rounded. The scene list (`journey.video`) names each scene's claims by their ids, in a comment. "As of 17 December 2026" is in Pakistan time (+0500): `main`'s tip at the end of that day was `d3599b9`; pull request 35 merged at 01:39 on 18 December (+0500), 20:39 UTC on 17 December.
 
 To check a line again, run its command from the repository's root, or open the file at the line given. `gh` commands read the public repository `engrmnaveed/macdisplay-16x` and change nothing.
 
@@ -58,4 +58,4 @@ To check a line again, run its command from the repository's root, or open the f
 | tests | 594 tests | `swift test list \| wc -l` at `d3599b9` prints 594, all distinct; pull request 33: "594 tests pass locally" |
 | ci | Every pull request runs the unit tests on CI | `.github/workflows/ci.yml` runs on `pull_request`; `README.md` "Checks that run on every pull request" lists `swift test` |
 | next | Next: 0.5.4, the first release to be signed with a Developer ID and notarized by Apple | `docs/domain-log.md:11` "the first signed release is 0.5.4"; `CHANGELOG.md` "Unreleased" |
-| app-pictures | Every picture of the app | Rendered by `scripts/render-surfaces.sh` from made-up monitors in the test process, never a screen recording |
+| app-pictures | Every picture of the app | Drawn by the app's render harness from made-up monitors in the test process (`scripts/video/make-video`, as `scripts/render-surfaces.sh` does), never a screen recording |

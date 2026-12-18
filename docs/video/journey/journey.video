@@ -1,0 +1,198 @@
+# Display 16X: the journey video. How it was built, for the 16X Brains channel. 16:9, at most five minutes.
+# Make it:  scripts/video/make-video docs/video/journey/journey.video
+# The format is in scripts/video/README.md. Pictures of the app are renders by id; the diagrams are drawn,
+# in diagrams/. Every fact here has a line in sources.md: "claims" names it.
+# Decided by the owner on 18 December 2026: captions only, no voice, no music; the maintainer is not named
+# or shown; the studio is credited by name and web address; the repository's address is in the description only.
+
+size 1920x1080
+look dark
+brand Display 16X
+voice none
+captions burn
+thumbnail panel-home | Agents type. *We decide.*  # a no-break space keeps "We decide." on one line
+
+chapter Display 16X
+card
+head Software is getting cheap to write and *expensive to trust.*
+hold 6
+# claims: studio-trust
+
+title How we built Display *16X* | 16X Brains
+hold 5
+
+show panel-home
+head A free, open source *menu bar app*
+say Display 16X is a free, open source menu bar app for the external monitors on a Mac.
+# claims: product, app-pictures
+
+show detail-full indicator-brightness arrange
+head Your monitors, *from the menu bar*
+say Hardware brightness and volume, keys that reach the monitor, every text size it can show, and the desk arranged in a click.
+# claims: features, app-pictures
+
+card
+head Swift 6 · Apple silicon · *MIT License*
+line No third-party dependencies.
+hold 5
+# claims: stack-swift, stack-mit, stack-deps
+
+chapter Who does what
+card
+head Designed and directed by its maintainer at *16X Brains*
+line README · How it is built
+say Display 16X is designed and directed by its maintainer at 16X Brains, who decides what gets built, approves every change before it reaches main, and tests the app in daily use on real monitors.
+# claims: ai-maintainer
+
+card
+head The code is written by *Claude*
+line README · How it is built
+say The code is written by Claude, Anthropic's AI model, working as a coding agent under that direction.
+# claims: ai-claude
+
+card
+head Agents do the typing. *We own the decisions.*
+hold 5
+# claims: studio-agents
+
+chapter One planning session
+show docs/video/journey/diagrams/organisation.svg
+focus 0 0 980 790
+focus 0 0 720 300
+head One session *supervises*
+say One planning session holds the plan and supervises the work until the product is finished.
+# claims: planning
+
+show docs/video/journey/diagrams/organisation.svg
+focus 10 340 700 370
+head A session for *every milestone*
+say Each milestone is built in its own session, on its own branch, in its own worktree.
+# claims: milestones, milestone-names, bug-sessions
+
+show docs/video/journey/diagrams/domain-log.svg
+head What it learns travels *upward*
+say What the work learns travels upward in a domain log: 70 dated entries on how monitors and macOS actually behave.
+# claims: domain-log, domain-log-count, domain-log-titles
+
+show docs/video/journey/diagrams/organisation.svg
+focus 600 0 380 720
+head Nothing ships without *the maintainer's word*
+say Pushing, pull requests, merging, tagging and publishing each wait for the maintainer's word.
+# claims: owner-word
+
+chapter Rules written down, and kept
+card
+head The rules are *written down*, and kept.
+line AGENTS.md
+hold 5
+# claims: rules-file
+
+card
+head *0.003%* of one core, idle
+line Measured over ten minutes on the development Mac.
+say Idle means idle: no timers, no polling. Measured on the development Mac over ten minutes: 0.003% of one core.
+# claims: idle-rule, idle-measured
+
+show panel-keep-revert window-keep-layout
+head Every change *can be undone*
+say Every change to a display can be undone: Keep or Revert, and it goes back by itself after 15 seconds.
+# claims: reversible, app-pictures
+
+show docs/video/journey/diagrams/private-interfaces.svg
+head Private interfaces in *one module*
+say Private macOS interfaces live in one module and are looked up at run time. A missing one turns off one control, never the app.
+# claims: private, private-update, modules
+
+show docs/video/journey/diagrams/command-engine.svg
+head *One* command engine
+say The menu, the keys and the command line all build a command for one command engine.
+# claims: engine, engine-surfaces, gate
+
+card
+head An *independent* implementation
+say Written from Apple's documentation, public feature descriptions and openly licensed projects, which are credited.
+# claims: independent
+
+chapter Checked on real monitors
+card
+head Checked on *real monitors*
+line With the maintainer at the desk.
+hold 5
+# claims: owner-checks
+
+card
+head Every check records *its setup*
+code 23 November 2026 · v0.1 Core build · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+line docs/feasibility.md
+say Every hardware check records the Mac, the macOS build, the monitor and the connection.
+# claims: hw-record
+
+show arrange
+head *14* layout checks at the desk
+say On 23 November, 14 layout checks ran with the maintainer at the desk. The layout was recorded first, and matched the record after every one.
+# claims: owner-checks, app-pictures
+
+show arrange-mirrored
+head Two bugs found, *both fixed*
+say They found two bugs, both fixed on the milestone's branch.
+# claims: owner-bugs, app-pictures
+
+chapter When something went wrong
+card
+head When something went wrong, *the record says so.*
+hold 5
+
+card
+head *A crash at start*
+line 24 November
+say The first build of version 0.4 crashed a second after it started. Every check had passed, because none of them started the app.
+# claims: crash, crash-why
+
+card
+head Every build is now *started before it ships*
+say It was fixed within minutes, before 0.4.0 was tagged. Now every build is started before it ships.
+# claims: crash-fixed, crash-rule
+
+card
+head *Homebrew never had it*
+line 26 November
+say Homebrew had never received the app. Four releases had passed with only a warning.
+# claims: tap
+
+card
+head Finished means it installs *on a clean Mac*
+say The rule now: a release is finished when the guide's install command works on a clean Mac. Every release run ends by checking exactly that.
+# claims: tap-rule, tap-check
+
+card
+head *A stalled test run*
+line 30 November
+say A test run stalled for ten minutes, with 17 tests unfinished. One cause was proven, by a test that forces it.
+# claims: stall, stall-proven
+
+card
+head The other sixteen: *not explained*
+say For the other 16, the fix says plainly: not explained. A stalled run now reports where it is stuck.
+# claims: stall-open, stall-report
+
+chapter Releases
+show docs/video/journey/diagrams/timeline.svg
+head *Seven* releases
+say First commit on 22 November 2026. Seven releases followed, from 0.2.0 on 23 November to 0.5.3 on 30 November.
+# claims: first-commit, releases, v01-done, crash, tap, stall, stall-fix-date, signing-date
+
+card
+head *265* commits · *34* pull requests · *594* tests
+line As of 17 December 2026.
+say Every pull request runs the tests on CI.
+# claims: commits, prs, tests, ci
+
+card
+head Next: *0.5.4*
+say The next release, 0.5.4, is the first to be signed with a Developer ID and notarized by Apple.
+# claims: next
+
+title Agents do the typing. *We own the decisions.* | 16X Brains · 16xbrains.com
+line Display 16X is free and open source, on GitHub.
+hold 8
+# claims: studio-agents

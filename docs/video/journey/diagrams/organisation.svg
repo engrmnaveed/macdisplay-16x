@@ -1,98 +1,77 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
-  <!-- How the work on Display 16X is run. Sources (sources.md): planning, milestones, milestone-names, bug-sessions, domain-log, owner-word.
-       Drawn for macOS's own SVG renderer (sips): attributes only, no stylesheet, no markers, fonts by full name. Content stays above y 860; the caption goes below. -->
-  <rect width="1920" height="1080" fill="#0E1726"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1580" viewBox="0 0 980 790">
+  <!-- How the work on Display 16X is run. Claims (sources.md): planning, milestones, milestone-names, bug-sessions, domain-log, owner-word.
+       980 × 790 points, the video tool's picture area, drawn at two pixels a point. Transparent, for sips: attributes only, Helvetica, bold by weight. -->
 
   <!-- The maintainer -->
-  <rect x="560" y="60" width="800" height="130" rx="22" fill="#16253A" stroke="#4DF2CF" stroke-width="3"/>
-  <text x="960" y="116" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="36" fill="#EAF1F8">The maintainer · 16X Brains</text>
-  <text x="960" y="158" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">decides what gets built · approves every change · tests on real monitors</text>
+  <rect x="20" y="20" width="680" height="100" rx="18" fill="#1A2B42" stroke="#4DF2CF" stroke-width="2.5"/>
+  <text x="360" y="64" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="30" fill="#F4F7FB">The maintainer · 16X Brains</text>
+  <text x="360" y="98" text-anchor="middle" font-family="Helvetica" font-size="17" fill="#A9B6C8">decides what gets built · approves every change · tests on real monitors</text>
 
   <!-- The planning session -->
-  <path d="M960,190 V268" stroke="#3A4E6C" stroke-width="2.5" fill="none"/>
-  <path d="M951,266 L960,280 L969,266 Z" fill="#3A4E6C"/>
-  <rect x="560" y="280" width="800" height="130" rx="22" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="960" y="336" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="36" fill="#EAF1F8">Planning session</text>
-  <text x="960" y="378" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">holds the plan · reviews every piece · sends each bug with direction</text>
+  <path d="M360,120 V178" stroke="#4A6080" stroke-width="2.5" fill="none"/>
+  <path d="M352,176 L360,190 L368,176 Z" fill="#4A6080"/>
+  <rect x="20" y="190" width="680" height="100" rx="18" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="360" y="234" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="30" fill="#F4F7FB">Planning session</text>
+  <text x="360" y="268" text-anchor="middle" font-family="Helvetica" font-size="17" fill="#A9B6C8">holds the plan · reviews every piece · sends each bug with direction</text>
 
-  <!-- Fan-out to the sessions -->
-  <g stroke="#3A4E6C" stroke-width="2.5" fill="none">
-    <path d="M960,410 V470"/>
-    <path d="M195,550 V470 H1491 V550"/>
-    <path d="M357,470 V550"/>
-    <path d="M519,470 V550"/>
-    <path d="M681,470 V550"/>
-    <path d="M843,470 V550"/>
-    <path d="M1005,470 V550"/>
-    <path d="M1167,470 V550"/>
-    <path d="M1329,470 V550"/>
-  </g>
+  <!-- Direction down, findings up -->
+  <path d="M250,290 V342" stroke="#4A6080" stroke-width="2.5" fill="none"/>
+  <path d="M242,340 L250,354 L258,340 Z" fill="#4A6080"/>
+  <text x="262" y="328" font-family="Helvetica" font-size="17" fill="#A9B6C8">direction</text>
+  <path d="M470,354 V304" stroke="#4DF2CF" stroke-width="2.5" fill="none" stroke-dasharray="7 6"/>
+  <path d="M462,306 L470,292 L478,306 Z" fill="#4DF2CF"/>
+  <text x="482" y="328" font-family="Helvetica" font-weight="700" font-size="18" fill="#4DF2CF">domain log</text>
 
-  <!-- One session per milestone, each on its own branch -->
-  <rect x="120" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="195" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">v0.1</text>
-  <text x="195" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Core</text>
-  <text x="195" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 1</text>
+  <!-- One session per milestone -->
+  <rect x="20" y="356" width="680" height="340" rx="20" fill="none" stroke="#2F4663" stroke-width="2"/>
+  <text x="38" y="386" font-family="Helvetica" font-size="17" fill="#A9B6C8">Build sessions · each with its own branch and worktree</text>
 
-  <rect x="282" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="357" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Release</text>
-  <text x="357" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">mechanism</text>
-  <text x="357" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 3</text>
+  <rect x="36" y="404" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="140" y="442" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">v0.1 Core</text>
+  <text x="140" y="468" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 1</text>
+  <rect x="256" y="404" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="360" y="442" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">Release mechanism</text>
+  <text x="360" y="468" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 3</text>
+  <rect x="476" y="404" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="580" y="442" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">v0.2 Layout</text>
+  <text x="580" y="468" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 5</text>
 
-  <rect x="444" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="519" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">v0.2</text>
-  <text x="519" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Layout</text>
-  <text x="519" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 5</text>
+  <rect x="36" y="500" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="140" y="538" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">Interface pass</text>
+  <text x="140" y="564" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 7</text>
+  <rect x="256" y="500" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="360" y="538" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">v0.3 Scaling</text>
+  <text x="360" y="564" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 10</text>
+  <rect x="476" y="500" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="580" y="538" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">v0.4 HDR and color</text>
+  <text x="580" y="564" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 15</text>
 
-  <rect x="606" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="681" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Interface</text>
-  <text x="681" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">pass</text>
-  <text x="681" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 7</text>
-
-  <rect x="768" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="843" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">v0.3</text>
-  <text x="843" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Scaling</text>
-  <text x="843" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 10</text>
-
-  <rect x="930" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="1005" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">v0.4 HDR</text>
-  <text x="1005" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">and color</text>
-  <text x="1005" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 15</text>
-
-  <rect x="1092" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="1167" y="617" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Skins</text>
-  <text x="1167" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 21</text>
-
-  <rect x="1254" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="1329" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Developer ID</text>
-  <text x="1329" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">signing</text>
-  <text x="1329" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">PR 34</text>
-
-  <rect x="1416" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#3A4E6C" stroke-width="2" stroke-dasharray="8 6"/>
-  <text x="1491" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Bug fixes</text>
-  <text x="1491" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">2 sessions</text>
-  <text x="1491" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">since 27 Nov</text>
-
-  <text x="843" y="756" text-anchor="middle" font-family="Avenir Next Medium" font-size="24" fill="#8FA3BC">each milestone: its own session · its own branch · its own worktree</text>
-
-  <!-- Findings travel upward -->
-  <path d="M120,625 H70 V345 H540" stroke="#4DF2CF" stroke-width="3" fill="none" stroke-dasharray="12 9"/>
-  <path d="M538,335 L558,345 L538,355 Z" fill="#4DF2CF"/>
-  <text x="90" y="326" font-family="Avenir Next Demi Bold" font-size="24" fill="#4DF2CF">domain log</text>
+  <rect x="36" y="596" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="140" y="634" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">Skins</text>
+  <text x="140" y="660" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 21</text>
+  <rect x="256" y="596" width="208" height="84" rx="14" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="360" y="634" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">Developer ID signing</text>
+  <text x="360" y="660" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">PR 34</text>
+  <rect x="476" y="596" width="208" height="84" rx="14" fill="#1A2B42" stroke="#4A6080" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="580" y="634" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="19" fill="#F4F7FB">Bug fixes · 2 sessions</text>
+  <text x="580" y="660" text-anchor="middle" font-family="Helvetica" font-size="15" fill="#A9B6C8">since 27 November</text>
 
   <!-- main, behind the maintainer's word -->
-  <rect x="1660" y="280" width="200" height="420" rx="22" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
-  <text x="1760" y="336" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="36" fill="#EAF1F8">main</text>
-  <text x="1760" y="396" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">pull requests</text>
-  <text x="1760" y="426" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">that pass CI</text>
-  <text x="1760" y="486" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">tags</text>
-  <text x="1760" y="546" text-anchor="middle" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">releases</text>
-  <path d="M1360,345 H1646" stroke="#3A4E6C" stroke-width="2.5" fill="none"/>
-  <path d="M1644,336 L1660,345 L1644,354 Z" fill="#3A4E6C"/>
-  <rect x="1497" y="318" width="26" height="54" rx="6" fill="#0E1726" stroke="#4DF2CF" stroke-width="3"/>
-  <path d="M1360,125 H1510 V302" stroke="#4DF2CF" stroke-width="3" fill="none"/>
-  <path d="M1501,300 L1510,316 L1519,300 Z" fill="#4DF2CF"/>
-  <text x="1528" y="160" font-family="Avenir Next Demi Bold" font-size="22" fill="#4DF2CF">the maintainer's word</text>
-  <text x="1510" y="412" text-anchor="middle" font-family="Avenir Next Medium" font-size="20" fill="#EAF1F8">push · pull request</text>
-  <text x="1510" y="440" text-anchor="middle" font-family="Avenir Next Medium" font-size="20" fill="#EAF1F8">merge · tag · publish</text>
+  <rect x="780" y="190" width="180" height="506" rx="20" fill="#1A2B42" stroke="#2F4663" stroke-width="2"/>
+  <text x="870" y="236" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="30" fill="#F4F7FB">main</text>
+  <text x="870" y="296" text-anchor="middle" font-family="Helvetica" font-size="18" fill="#A9B6C8">push</text>
+  <text x="870" y="328" text-anchor="middle" font-family="Helvetica" font-size="18" fill="#A9B6C8">pull request</text>
+  <text x="870" y="360" text-anchor="middle" font-family="Helvetica" font-size="18" fill="#A9B6C8">merge</text>
+  <text x="870" y="392" text-anchor="middle" font-family="Helvetica" font-size="18" fill="#A9B6C8">tag</text>
+  <text x="870" y="424" text-anchor="middle" font-family="Helvetica" font-size="18" fill="#A9B6C8">publish</text>
+  <text x="870" y="480" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="16" fill="#4DF2CF">each only on</text>
+  <text x="870" y="502" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="16" fill="#4DF2CF">the maintainer's</text>
+  <text x="870" y="524" text-anchor="middle" font-family="Helvetica" font-weight="700" font-size="16" fill="#4DF2CF">word</text>
+
+  <path d="M700,240 H766" stroke="#4A6080" stroke-width="2.5" fill="none"/>
+  <path d="M764,232 L778,240 L764,248 Z" fill="#4A6080"/>
+  <rect x="728" y="220" width="14" height="40" rx="4" fill="#0E1726" stroke="#4DF2CF" stroke-width="2.5"/>
+  <path d="M700,70 H735 V206" stroke="#4DF2CF" stroke-width="2.5" fill="none"/>
+  <path d="M727,204 L735,218 L743,204 Z" fill="#4DF2CF"/>
+  <text x="752" y="66" font-family="Helvetica" font-weight="700" font-size="16" fill="#4DF2CF">the maintainer's word</text>
 </svg>
