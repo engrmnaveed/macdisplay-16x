@@ -6,12 +6,21 @@
 size 1920x1080
 look dark
 brand Display 16X
-voice none
-captions burn
+# The voice: the speech model phonon:31m-en in the Ollama on the owner's Mac, chosen by the owner
+# on 18 December 2026. Its licence is the Apache License 2.0, as `ollama show phonon:31m-en --license`
+# printed that day. The description says the narration is a synthetic voice.
+voice ollama phonon:31m-en
+captions file
 thumbnail panel-home | Your monitors, *in the menu bar*
-pronounce DDC/CI = D D C, C I
 pronounce display16x = display sixteen X
+pronounce 16X = sixteen X
+pronounce DDC/CI = D D C, C I
 pronounce HiDPI = high D P I
+pronounce HDR = H D R
+pronounce macOS 14 = mac O S fourteen
+pronounce macOS = mac O S
+pronounce 15 seconds = fifteen seconds
+pronounce GitHub = git hub
 
 chapter Display 16X
 title Display *16X* | Your external monitors, controlled from the menu bar.
@@ -134,6 +143,7 @@ say Both stay off until you switch them on, in Settings, Advanced.
 chapter Skins
 show skin-studio-panel skin-system-panel skin-graphite-panel skin-ember-panel skin-orchid-panel skin-moss-panel
 head Make it *yours*
+hold 10.5
 say Pick one of six skins, or make your own from two colors. Each one stays readable in light, dark and Increase Contrast.
 
 chapter Command line

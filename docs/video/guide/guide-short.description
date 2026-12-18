@@ -7,4 +7,6 @@ Display 16X changes your external monitor's own brightness from the menu bar, an
 brew install --cask engrmnaveed/tap/display16x
 https://github.com/engrmnaveed/macdisplay-16x
 
+The narration is a synthetic voice: the speech model phonon:31m-en (Apache License 2.0), run on a Mac with Ollama.
+
 #mac #macos #monitor

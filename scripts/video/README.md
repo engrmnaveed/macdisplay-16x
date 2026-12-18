@@ -11,6 +11,7 @@ scripts/video/make-video docs/video/guide/guide.video --storyboard   # everythin
 scripts/video/make-video docs/video/guide/guide.video --from 58 --until 95   # part of it, for a quick look
 scripts/video/make-video docs/video/guide/guide.video --still 12,60    # single frames at full size, as PNGs
 scripts/video/make-video docs/video/guide/guide.video --fresh        # draw the app again first
+scripts/video/make-video docs/video/guide/guide.video --keep         # the video, then kept in final/
 ```
 
 After the interface changes (a new skin, a new control), run it with `--fresh`: the video is
@@ -31,6 +32,12 @@ Into `renders/video/NAME/`, which git ignores:
 | `NAME-script.txt` | The narration, numbered, with each scene's time: the text to read when recording a voice |
 | `NAME-still-SECONDS.png` | With `--still`: the frame at that time |
 | `voice/` | Each line of narration as spoken, kept so an unchanged line is not spoken again |
+
+`--keep` copies a finished video and everything made with it (captions, description, thumbnail,
+storyboard, script, and the spoken lines in `voice/`) into `renders/video/NAME/final/`, with a
+`SHA256SUMS`. A voice from a model gives a new take each time a line is spoken, so the kept cut's
+chapter times belong to its own `voice/`: to rebuild that cut, copy `final/voice/` back to
+`renders/video/NAME/voice/` first.
 
 The app's renders are kept in `renders/video/app/` (three pixels a point, nothing behind the
 surfaces) and drawn when missing or with `--fresh`. That takes about three minutes.
