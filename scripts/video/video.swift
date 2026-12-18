@@ -344,8 +344,30 @@ final class Renders {
         if entries.isEmpty { fail("no renders in \(app.path). Run make-video with --fresh") }
     }
 
+    /// Where an SVG named in a scene list is converted to a PNG.
+    var converted = URL(fileURLWithPath: "renders/video/pictures", isDirectory: true)
+
+    /// A drawn picture from a file, such as a diagram: a path from the repository's root ending in
+    /// .png or .svg, at two pixels a point. sips converts an SVG once a run and keeps its transparency.
+    func file(_ name: String) -> (image: CGImage, scale: CGFloat) {
+        var path = URL(fileURLWithPath: name).path
+        if name.hasSuffix(".svg") {
+            let png = converted.appendingPathComponent(URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent + ".png").path
+            if cache[png] == nil {
+                try? FileManager.default.createDirectory(at: converted, withIntermediateDirectories: true)
+                guard run("sips", ["-s", "format", "png", path, "--out", png]) == 0 else { fail("sips could not convert \(name)") }
+            }
+            path = png
+        }
+        guard FileManager.default.fileExists(atPath: path) else { fail("no picture at \(name)") }
+        let image = cache[path] ?? loadImage(path)
+        cache[path] = image
+        return (image, 2)
+    }
+
     /// A picture by id, in the video's look, or in another with ID@light or ID@dark.
     func picture(_ name: String) -> (image: CGImage, scale: CGFloat) {
+        if name.hasSuffix(".png") || name.hasSuffix(".svg") { return file(name) }
         let parts = name.split(separator: "@").map(String.init)
         let id = parts[0]
         let wanted = parts.count > 1 ? parts[1] : look
@@ -1042,6 +1064,7 @@ var video = parse(URL(fileURLWithPath: scenesPath))
 let out = URL(fileURLWithPath: outPath, isDirectory: true)
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 let renders = Renders(app: URL(fileURLWithPath: appPath, isDirectory: true), look: video.look)
+renders.converted = out.appendingPathComponent("pictures", isDirectory: true)
 renders.check(video)
 let voice = Voice(video, out: out)
 time(&video, voice: voice, renders: renders)

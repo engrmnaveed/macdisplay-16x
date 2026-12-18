@@ -58,6 +58,7 @@ scene starts with `title`, `show`, `play` or `card`, and the lines after it belo
 | `chapter NAME` | The next scene starts a chapter, for the description's chapter times; its name is shown small above the headline until the next chapter |
 | `title TEXT \| SUBTITLE` | A title card with the app's icon |
 | `show PICTURE [PICTURE …]` | Renders of the app by id; several follow each other in the scene. `ID@light` or `ID@dark` overrides the look |
+| | A picture may also be a drawn file, such as a diagram: a path from the repository's root ending in `.png` or `.svg`, at two pixels a point. `sips` converts an SVG into `renders/video/NAME/pictures/` and keeps its transparency |
 | `play MOTION [FPS]` | A run of renders, such as `brightness-drag`, played once (24 a second unless given) |
 | `card` | A scene with words only |
 | `focus X Y W H` | The part of the picture to fill the frame with, in points of the render. A second `focus` moves there during the scene; with one, the picture moves in slowly |
