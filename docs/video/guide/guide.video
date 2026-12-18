@@ -81,7 +81,6 @@ say Open Display 16X from Applications. It opens like any other app, and its ico
 show panel-first-run
 focus 22 25 340 215
 head One permission, *once*
-note To confirm against 0.5.5
 say The first time, the panel asks for one permission, Accessibility, so your keyboard's brightness and volume keys can reach your monitors.
 say Click Open Accessibility Settings and switch on Display 16X. You do this once.
 
