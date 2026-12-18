@@ -1,0 +1,55 @@
+# Display 16X: the short cut of the guide video. Vertical, under a minute, for YouTube Shorts.
+# Make it:  scripts/video/make-video docs/video/guide/guide-short.video
+
+size 1080x1920
+look dark
+brand Display 16X
+# The voice: the speech model phonon:31m-en in the Ollama on the owner's Mac, chosen by the owner
+# on 18 December 2026. Its licence is the Apache License 2.0, as `ollama show phonon:31m-en --license`
+# printed that day. The description says the narration is a synthetic voice.
+voice ollama phonon:31m-en
+captions file
+thumbnail-background docs/video/guide/pictures/guide-short-thumbnail.svg
+thumbnail size-steps-084 22 22 340 98 at 60 740 960
+pronounce display16x = display sixteen X
+pronounce 16X = sixteen X
+pronounce DDC/CI = D D C, C I
+pronounce HiDPI = high D P I
+pronounce HDR = H D R
+pronounce macOS 14 = mac O S fourteen
+pronounce macOS = mac O S
+pronounce 15 seconds = fifteen seconds
+pronounce GitHub = git hub
+
+show docs/video/guide/pictures/text-too-big.svg docs/video/guide/pictures/text-too-small.svg
+head Text too big? *Too small?*
+say Is the text on your external monitor too big, or too small?
+
+show docs/video/guide/pictures/size-you-want.svg
+head Where is the *size you want?*
+say macOS suggests a few sizes. The one you want may not be among them, or it looks soft.
+
+play size-steps 22
+focus 18 18 348 106
+head Your sizes, *on one strip*
+say The sharp sizes your monitor has are on one strip in the menu bar, one click away.
+
+show panel-keep-revert
+focus 22 60 340 280
+head With *an undo*
+say If you don't keep it, it goes back by itself.
+
+play brightness-drag 16
+focus 22 285 340 280
+head Drag it, and the *monitor* follows
+say Drag the bar, and the monitor's own backlight follows.
+
+play brightness-keys 3
+focus 0 -30 328 156
+head Your keys *work on it*
+say Your Mac's brightness and volume keys reach the monitor under the pointer.
+
+title Display *16X* | Free and open source, for Macs with Apple silicon.
+code brew install --cask engrmnaveed/tap/display16x
+say Display 16X. Free and open source. The link is in the description.
+hold 5

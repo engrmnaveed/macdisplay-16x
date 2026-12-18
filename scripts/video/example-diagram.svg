@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1580" viewBox="0 0 980 790">
+  <!-- An example diagram for scripts/video/example.video, drawn for the picture beside a
+       headline: 980 × 790 points, so 1960 × 1580 pixels, with the viewBox in points. WebKit
+       draws it: a stylesheet, the system font with its weights, tspan colors and markers all
+       work. No background, so the video's shows through. -->
+  <style>
+    .box { fill: #16253A; stroke: #2A3B55; stroke-width: 2; }
+    .lit { stroke: #4DF2CF; stroke-width: 3; }
+    .name { font-family: system-ui, -apple-system; font-weight: 700; font-size: 34px; fill: #EAF1F8; }
+    .note { font-family: system-ui, -apple-system; font-weight: 500; font-size: 22px; fill: #8FA3BC; }
+    .flow { stroke: #4DF2CF; stroke-width: 3; fill: none; marker-end: url(#head); }
+  </style>
+  <defs>
+    <marker id="head" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="18" refX="14" refY="9" orient="auto">
+      <path d="M0,0 L18,9 L0,18 Z" fill="#4DF2CF"/>
+    </marker>
+  </defs>
+
+  <rect class="box" x="40" y="60" width="400" height="150" rx="22"/>
+  <text class="name" x="70" y="125">Scene list</text>
+  <text class="note" x="70" y="170">docs/video/<tspan fill="#4DF2CF" font-weight="700">NAME</tspan>/NAME.video</text>
+
+  <rect class="box" x="540" y="60" width="400" height="150" rx="22"/>
+  <text class="name" x="570" y="125">Render harness</text>
+  <text class="note" x="570" y="170">the app, from made-up monitors</text>
+
+  <path class="flow" d="M240,210 V320"/>
+  <path class="flow" d="M740,210 V280 H330 V320"/>
+
+  <rect class="box lit" x="140" y="330" width="700" height="150" rx="22"/>
+  <text class="name" x="490" y="395" text-anchor="middle">scripts/video/make-video</text>
+  <text class="note" x="490" y="440" text-anchor="middle">places, scales and fades; draws words and captions</text>
+
+  <path class="flow" d="M490,480 V590"/>
+
+  <rect class="box" x="140" y="600" width="700" height="150" rx="22"/>
+  <text class="name" x="490" y="665" text-anchor="middle">renders/video/NAME/</text>
+  <text class="note" x="490" y="710" text-anchor="middle">video · captions · description · thumbnail · storyboard</text>
+</svg>

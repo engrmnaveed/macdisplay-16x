@@ -14,8 +14,12 @@ enum Chrome: String, Sendable {
     case bare
 }
 
-/// A quiet stand-in for the desktop behind a surface.
+/// A quiet stand-in for the desktop behind a surface. `DISPLAY16X_RENDER_BACKDROP=clear`
+/// leaves it transparent, for pictures laid over a background of their own, as in a video.
 struct Backdrop: View {
+    static let isClear = ProcessInfo.processInfo.environment["DISPLAY16X_RENDER_BACKDROP"] == "clear"
+    /// Drawn even then, where it is part of the picture, as behind the menu bar.
+    var always = false
     @Environment(\.colorScheme) private var scheme
 
     private var colors: [Color] {
@@ -25,7 +29,7 @@ struct Backdrop: View {
     }
 
     var body: some View {
-        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: Backdrop.isClear && !always ? [.clear] : colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 
@@ -70,6 +74,8 @@ final class RenderSession {
     }
 
     let directory: URL
+    /// Pixels per point: 2, or what `DISPLAY16X_RENDER_SCALE` asks for, such as 3 for video.
+    let scale: CGFloat = ProcessInfo.processInfo.environment["DISPLAY16X_RENDER_SCALE"].flatMap { Double($0) }.map { CGFloat($0) } ?? 2
     private(set) var entries: [Entry] = []
     /// Controls that would reach VoiceOver without a name or a value, by surface.
     private(set) var accessibilityIssues: [String] = []
@@ -92,7 +98,7 @@ final class RenderSession {
             if let expand { stage.expand(expand) }
             prepare?(stage)
             stage.layout()
-            guard let data = stage.png() else { continue }
+            guard let data = stage.png(scale: scale) else { continue }
             let name = "\(id)-\(look.rawValue).png"
             try data.write(to: directory.appendingPathComponent(name))
             entry.files[look.rawValue] = name
