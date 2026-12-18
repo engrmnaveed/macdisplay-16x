@@ -27,7 +27,7 @@ Hardware brightness and volume, keys that reach the monitor, every text size it 
 brew install --cask engrmnaveed/tap/display16x
 ```
 
-Or download the disk image, `display16x-X.Y.Z-macos-arm64.dmg`, from the [latest release](https://github.com/engrmnaveed/macdisplay-16x/releases/latest), open it and drag **Display 16X** to **Applications**. The ZIP is there too.
+Or [download the disk image](https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg), open it and drag **Display 16X** to **Applications**. The ZIP is in the [latest release](https://github.com/engrmnaveed/macdisplay-16x/releases/latest).
 
 <table>
 <tr>

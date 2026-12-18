@@ -47,6 +47,8 @@ gh attestation verify display16x-0.5.5-macos-arm64.dmg \
   --signer-workflow engrmnaveed/macdisplay-16x/.github/workflows/release.yml
 ```
 
+**The newest disk image, at an address that doesn't change:** [display16x-macos-arm64.dmg](https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg) always downloads the disk image of the release marked **Latest** on the releases page. If a fix to an older version is published after a newer one, the address goes on giving the newer one. The file is the same as that release's versioned disk image, byte for byte, which the release workflow makes sure of before it publishes. It has no `.sha256` file of its own, so to check your download, take the versioned files above.
+
 Then install the app:
 
 1. Open the disk image. It holds **Display 16X** and a link to **Applications**.
@@ -54,7 +56,7 @@ Then install the app:
 3. Eject the disk image in Finder.
 4. Open Display 16X from Applications, as described under [Allow the first launch](#allow-the-first-launch). Don't open it from the disk image: that copy is gone once the image is ejected.
 
-**What Homebrew does that the disk image and the ZIP don't:** the cask puts the `display16x` command on your `PATH`, linked into Homebrew's `bin` folder, `brew upgrade --cask display16x` updates the app, and `brew uninstall --cask --zap display16x` removes its settings folder too. From the disk image, the command is inside the app: link it as described under [Install the release ZIP](#install-the-release-zip). To update, download the new disk image and replace the app in Applications. To remove the app, see [Remove Display 16X](#remove-display-16x).
+**What Homebrew does that the disk image and the ZIP don't:** the cask puts the `display16x` command on your `PATH`, linked into Homebrew's `bin` folder, `brew upgrade --cask display16x` updates the app, and `brew uninstall --cask --zap display16x` removes its settings folder too. From the disk image, the command is inside the app: link it as described under [Install the release ZIP](#install-the-release-zip). To update, download the newest disk image and replace the app in Applications. To remove the app, see [Remove Display 16X](#remove-display-16x).
 
 ## Install the release ZIP
 
