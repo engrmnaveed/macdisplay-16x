@@ -27,6 +27,8 @@ Hardware brightness and volume, keys that reach the monitor, every text size it 
 brew install --cask engrmnaveed/tap/display16x
 ```
 
+Or [download the disk image](https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg), open it and drag **Display 16X** to **Applications**. The ZIP is in the [latest release](https://github.com/engrmnaveed/macdisplay-16x/releases/latest).
+
 <table>
 <tr>
 <td align="center" width="25%" valign="top">1️⃣<br>Open <b>Display 16X</b> from Applications. macOS stops it once: click <b>Done</b>.</td>
@@ -37,7 +39,7 @@ brew install --cask engrmnaveed/tap/display16x
 </table>
 
 > [!NOTE]
-> From 0.5.4, releases are signed with a Developer ID and notarized by Apple, so the app opens without the Open Anyway step. Releases up to 0.5.3 were ad hoc signed: if you update from one of them, give the Accessibility permission once more by removing the old Display 16X entry with <kbd>−</kbd> and adding the app with <kbd>+</kbd>. The [install guide](docs/install.md) has every step, the ZIP download with its checksum, and removal.
+> From 0.5.4, releases are signed with a Developer ID and notarized by Apple, so the app opens without the Open Anyway step. Releases up to 0.5.3 were ad hoc signed: if you update from one of them, give the Accessibility permission once more by removing the old Display 16X entry with <kbd>−</kbd> and adding the app with <kbd>+</kbd>. The [install guide](docs/install.md) has every step, the disk image and the ZIP with their checksums, and removal.
 
 ## What it does
 

@@ -22,7 +22,7 @@ A release is a tag. Pushing `vX.Y.Z` that matches [scripts/release-version](../s
 
    It writes the version to `scripts/release-version`, renames the `## Unreleased` section of [CHANGELOG.md](../CHANGELOG.md) to `## 0.6.0` with a new, empty `## Unreleased` above it, and moves the version in the examples of the [installation guide](install.md). It refuses a version that is not later than the current one, a dirty working tree, an empty `## Unreleased` section, and a version that is tagged already. `scripts/release-version` is the only place the version is written: the packaging script reads it for the bundle, and the ReleaseVersion build plugin writes it into the app and the `display16x` tool.
 3. Edit the new section for someone who uses the app: one section per release, what changed, and plainly what was checked on hardware and what was not. Between releases, every change adds its entry under `## Unreleased`.
-4. The first release signed with the Developer ID, 0.5.4, also updates the signing paragraphs at the top of the [installation guide](install.md) and in the Install section of the [README](../README.md), which still describe ad hoc releases.
+4. If the release changes how the app is signed or installed, update what the [installation guide](install.md) and the Install section of the [README](../README.md) say about it.
 5. Preview the release notes. They are the changelog section followed by the standard text about the assets and how the app is signed:
 
    ```sh
@@ -103,16 +103,28 @@ Run it again if anything went wrong after the upload: it replaces the draft's fi
 After approval, Publish, on a Mac runner:
 
 - checks that `HOMEBREW_TAP_DEPLOY_KEY` is set and can write to [engrmnaveed/homebrew-tap](https://github.com/engrmnaveed/homebrew-tap), and stops before anything is published if it cannot,
-- takes GitHub's build from the run, and the signed archive and the disk image, each with its SHA-256 file, from the draft release. With no draft, a draft without the disk image, or a draft that holds anything else, it stops with nothing published, names what is missing and says which script to run,
-- runs [scripts/check-signed-archive](../scripts/check-signed-archive), the same check the signing script ran, against GitHub's build, on the archive and then on the disk image (`--image`),
+- takes GitHub's build from the run, and the signed archive and the disk image, each with its SHA-256 file, from the draft release. With no draft, a draft without the disk image, or a draft that holds anything else, it stops with nothing published, names what is missing and says what to do. The only other files it lets pass are the two it adds itself below, which an earlier attempt may have left,
+- runs [scripts/check-signed-archive](../scripts/check-signed-archive), the same check the signing script ran, against GitHub's build, on the archive and then on the disk image (`--image`); when the image passes, [scripts/release-files](../scripts/release-files) copies it to `display16x-macos-arm64.dmg`, [its name without the version](#one-address-for-the-newest-disk-image),
 - unpacks the archive with `unzip` as Homebrew does, verifies the signature and the version, reads the signature back to make sure it is what the release says, and starts the app with `scripts/start-check.sh` for a few seconds,
 - compares the app with the published release just below it ([same signer](#same-signer-as-the-last-release)),
-- renders the cask with `scripts/render-cask` and the notes with `scripts/release-notes`, attests build provenance for the archive and the disk image in one attestation, adds the cask to the draft and publishes it, marked as the latest release unless a later version is published already. With immutable releases on, its assets and its tag cannot be changed afterwards; its title and notes can still be edited,
+- renders the cask with `scripts/render-cask` and the notes with `scripts/release-notes`, and attests build provenance for the archive and the versioned disk image in one attestation (**What to attest** prints the two),
+- adds the cask and the image's copy to the draft, downloads the whole draft again, and goes on only if it holds exactly the files this run checked and made, byte for byte, with the two disk images one and the same file. Otherwise it stops and names the files,
+- publishes the draft, marked as the latest release unless a later version is published already. With immutable releases on, its assets and its tag cannot be changed afterwards; its title and notes can still be edited,
 - commits `Casks/display16x.rb` to the tap with the deploy key, unless a later version is published already, whose cask the tap keeps. The tap is shared with DiskUse16x, so when one of its commits lands at the same moment, the job starts again from the tap as it is, up to three times. If the push still fails, the job fails, and the cask is [committed by hand](#commit-the-cask-by-hand).
 
 Then **Install from the tap** ([tap-install.yml](../.github/workflows/tap-install.yml)) runs `brew install --cask engrmnaveed/tap/display16x` on a macOS runner that has never had Display 16X, checks that Homebrew, the app and the linked `display16x` command all say the version the tap should hold, and removes the app again. See [When Install from the tap fails](#when-install-from-the-tap-fails).
 
 **Why the release did not finish** runs only when Publish or Install from the tap did not succeed, and only reads. It writes to the run summary whether a release exists for the tag, which jobs failed or were cancelled, and, for a job GitHub found no runner for, how to run it again.
+
+### One address for the newest disk image
+
+https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg gives the disk image of the release marked latest, so a page can link to it once and never be edited. GitHub's `releases/latest/download/` address needs the file's exact name [S10], so every Developer ID release from 0.5.5 on carries its image a second time as `display16x-macos-arm64.dmg`.
+
+- **When an older line is released after a newer one,** Publish does not mark it latest, and the address goes on serving the newer release.
+- **The copy is made in Publish,** on the runner, from the image that has just passed its check there. So it cannot come from an image that failed, nobody stages two files that could differ, and the owner's run, its questions and what goes to Apple stay as they are.
+- **It has no `.sha256` file.** Its digest is the versioned image's, whose file is beside it. A checksum fetched from an address that moves could belong to a newer release than the image fetched before it, and refuse a good download.
+- **The attestation is the versioned image's.** The copy is the same file, byte for byte, which Publish checks before it publishes, and it is not attested a second time: two names would share one digest, which the attestation action's README does not say it takes, and the step runs only after the tag is pushed.
+- **An ad hoc release has no disk image,** and so not this file either.
 
 ### Same signer as the last release
 
@@ -129,6 +141,8 @@ The Accessibility permission for the brightness and volume keys belongs to the a
 If a job fails before **Publish** publishes, nothing is published. Fix the cause on `main`, delete the tag if your rules allow it, and tag again, or move on to the next patch version. Once Publish has published the release, the version is used up: fix forward with the next patch version.
 
 When Publish stops because no signed archive is staged, run `scripts/sign-release release X.Y.Z`, then **Re-run failed jobs** on the run. Publish asks for approval again.
+
+When Publish stops because the draft holds another file, or not the files it checked, delete the draft on GitHub first: `scripts/sign-release` replaces the files it stages and leaves any other where it is. Publish's own two files, the cask and the image's copy, may stay: the next attempt replaces them.
 
 A job can also end without running at all. When GitHub has no runner for it, most often a macOS one, the job waits and is then cancelled, with the annotation "The job was not acquired by Runner of type hosted even after multiple attempts". Nothing was published, and nothing needs undoing. The last job says so in the run summary. Run it again from the run's page with **Re-run failed jobs**, or:
 
@@ -272,16 +286,19 @@ In a rehearsal, made-up answers in the shape of notarytool's stand in for Apple'
 - checks that a stop the scripts do not report themselves ends with one FAILED line, including the first signed run's own bug put back into a copy of the script;
 - makes sure the check says no to a changed file, a changed executable, get-task-allow, no hardened runtime and AppleDouble files, and yes to a larger signature;
 - makes ad hoc disk images as the release makes them, and makes sure the check says no to another app on the image, a changed file in the app, an extra executable beside the app, a link that does not point to `/Applications`, an image with no ticket where it must have one, and a damaged image, and yes to a good one;
-- makes sure no image is left attached after any of them, nor after a check that stops on an error of its own or is interrupted right after it mounted the image, and that an image another run left attached is neither in the way nor touched.
+- makes sure no image is left attached after any of them, nor after a check that stops on an error of its own or is interrupted right after it mounted the image, and that an image another run left attached is neither in the way nor touched;
+- makes the image's copy under its name without the version, and makes sure an image that fails its check gives none and takes away an older one; and compares made-up drafts with the checked files: no for a copy that differs, a missing copy, two images replaced after the check, and a file nobody checked.
 
 **What only the owner's signed runs can show**, because no rehearsal reaches it. The first one, `scripts/sign-release notarize` on 18 December 2026, found the identity from the Team ID and the kind, and answered yes to the requirement, the secure timestamp and "same build" on a real Developer ID signature. Apple accepted the app, and notarytool's JSON answer carried its `status` key as the script reads it. The script then stopped on a bug of its own before it read that answer, since fixed. The second, the same day, ran to the end: Apple's answer read as accepted, the ticket stapled, the archive made again, and every answer yes on it as users get it, the ticket and Gatekeeper's included. The files it left show that notarytool's JSON answer carried an `id` the script read, and that `notarytool log` with the keychain profile wrote Apple's log.
 
 The first release signed this way, 0.5.4, ran every other step for the first time, the same day. `scripts/sign-release release 0.5.4` found the tag's Release run, downloaded GitHub's build, which matched its checksum, and signed it. Every answer after signing was yes, "same build as GitHub's" among them, Apple accepted the app, and on the archive as users get it every answer was yes, the ticket and Gatekeeper's included. It staged the signed archive on a draft release. Publish, once approved, passed every step with the Developer ID archive: it took the archive from the draft, checked it against GitHub's build and as Homebrew unpacks it, started the app, compared it with the last release, rendered the cask and the notes, attested the archive, published the release and updated the tap. **Install from the tap** passed. Two small defects showed, both since fixed: the download question gave the size as 1 MB for a build of 6,161,164 bytes, and a link in the notes, relative to the repository, led to a missing page until the published notes were corrected by hand.
 
+The disk image was tried the same day, before 0.5.5 was tagged, with `scripts/sign-release notarize` on a local build. Apple accepted the app and then the image, and every answer was yes, before the image was sent and after its ticket was stapled: the Developer ID signature, the secure timestamp and the identifier on the image, its ticket, its two entries, and for the app on the mounted image its own ticket and Gatekeeper's answer. No image was left attached, and nothing was uploaded.
+
 Still to be seen:
 
 - with two certificates of the team, choosing between them with `security find-certificate` and `openssl`;
-- for the disk image, first in the owner's trial of `scripts/sign-release notarize` on a local build before 0.5.5 is tagged, then in 0.5.5's own run: signing it with the Developer ID and a secure timestamp, Apple's answer to it, stapling its ticket, `stapler validate` on it, and `syspolicy_check` on the app on a mounted image; then in Publish, the image's check on a GitHub runner, the attestation of both files, and the published image; and last, the owner opening the downloaded image from the release page, dragging the app to Applications and opening it with no **Open Anyway** step.
+- for the disk image, first in 0.5.5's own run: uploading it to the draft with the archive; in Publish, its check on a GitHub runner, whose macOS is older than the owner's (26.7.3 on 18 December 2026), `syspolicy_check` on the app on the mounted image among it; the attestation of the archive and the versioned image, from a list of two lines; the copy joining the draft and the draft's comparison with `gh` and GitHub in place of made-up folders, and the published image; that the address without the version gives 0.5.5's image, and that `gh attestation verify` accepts the versioned image; and last, the owner opening the downloaded image from the release page, dragging the app to Applications and opening it with no **Open Anyway** step.
 
 ## Signing material stays out
 
@@ -354,6 +371,7 @@ The manual pages of the Command Line Tools on macOS 27.2 (`notarytool` 1.1.4): `
 - [S4] Apple: [Customizing the notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow): `ditto -c -k --keepParent` for the ZIP to submit; a ZIP cannot be stapled, so the stapled app is archived again
 - [S5] Apple: [Create Developer ID certificates](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
 - [S6] Apple: [Apple PKI](https://www.apple.com/certificateauthority/), for the intermediate certificates
+- [S10] GitHub: [Linking to releases](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases), read on 18 December 2026: `/releases/latest/download/` and the asset's name link to an asset of the latest release
 - [S9] Apple: [Packaging Mac software for distribution](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), read on 18 December 2026: sign a disk image with the Developer ID Application identity, `--timestamp` and an identifier with the bundle ID in front that differs from the code's; "only notarize the outermost container"; staple the file you distribute; it names UDZO as the format a disk image made by a third-party tool must have
 - [S8] Apple: [TN3127: Inside Code Signing: Requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements), read on 17 December 2026: `anchor apple generic`, `certificate 1` as the leaf's issuer, and the fields 1.2.840.113635.100.6.2.6 (the Developer ID Certification Authority) and 1.2.840.113635.100.6.1.13 (a Developer ID Application certificate; an Installer one carries .6.1.14)
 - [S7] Apple Support: [app-specific passwords](https://support.apple.com/en-us/HT204397), the article `notarytool(1)` points to

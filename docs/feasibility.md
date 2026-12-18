@@ -1230,7 +1230,7 @@ The owner asked for a disk image beside the ZIP, from 0.5.5. Before building it,
 
 **Two images from the same folder never have the same bytes.** Made with `hdiutil create -srcfolder … -format UDZO`, from a small made-up folder, twice on APFS and twice on HFS+: both pairs differed in about 13,000 of 17,000 bytes, their sizes by a few bytes, and their CRC32 checksums. Each APFS volume had its own UUID. Mounted, each pair held the same entries, with the same modes, times and bytes; the file times are the source folder's. Signing an image adds its signature (about 360 bytes for an ad hoc one) and changes the bytes again; `hdiutil verify` still passes. So nothing can compare an image by its bytes. The check compares what the volume holds.
 
-**The root of a mounted image.** An image made as `scripts/sign-release` makes it, from this project's own build (0.5.4, ad hoc), mounted with `hdiutil attach -readonly -nobrowse -noautoopen`, holds exactly `Applications` (a link to `/Applications`) and `Display 16X.app`, with no hidden entry: the system adds nothing of its own to a volume mounted read-only. On GitHub's runner this is seen first by the first CI run of `scripts/test-signing` that makes an image.
+**The root of a mounted image.** An image made as `scripts/sign-release` makes it, from this project's own build (0.5.4, ad hoc), mounted with `hdiutil attach -readonly -nobrowse -noautoopen`, holds exactly `Applications` (a link to `/Applications`) and `Display 16X.app`, with no hidden entry: the system adds nothing of its own to a volume mounted read-only. On GitHub's runner, macOS 26.7.3 (25G342), the same: `scripts/test-signing` made and mounted such images in the CI run of `main` at `7d958d4` on 18 December 2026, and the check found the two entries and nothing else.
 
 **Extended attributes.** hdiutil copies them from the source folder. Even with the app copied by `ditto --norsrc --noextattr --noacl`, every file and folder on the image carried `com.apple.provenance`, which macOS adds to files as they are written. `codesign --verify --deep --strict` passes on the app on the image.
 
@@ -1238,7 +1238,25 @@ The owner asked for a disk image beside the ZIP, from 0.5.5. Before building it,
 
 **Why the parent detaches.** With the guard's detaching taken out of a copy of the scripts, a check that stopped on an error of its own right after mounting left its image attached, and its work folder could not be removed, its files being on a read-only volume. With the guard as it is, `scripts/test-signing` finds nothing attached after such a stop, after an interruption, or after any refusal.
 
-**Not yet seen:** a disk image signed with the Developer ID and a secure timestamp, Apple's answer to one, its stapled ticket, `syspolicy_check` on the app on a mounted image, and what a person sees when opening the downloaded image. The first to reach all but the last is the owner's trial of `scripts/sign-release notarize` on a local build, before 0.5.5 is tagged.
+### The owner's trial with the disk image (18 December 2026, the owner at this Mac)
+
+The owner ran `scripts/package-macos.sh`, which ended with "Packaged dist/Display 16X.app, version 0.5.4 (280)", then `scripts/sign-release notarize`, on `main` at `7d958d4`. Reported by the planning session from the script's own lines in the owner's screenshot; no agent read the run's log or files. In order:
+
+- the identity in the keychain: yes;
+- the app after signing: every answer yes, "Same build as the local build's, apart from the signatures: yes" among them;
+- "Send the signed app to Apple's notary service now?", answered y, then "Notarization accepted: yes";
+- the archive as users get it: every answer yes, "Ticket stapled: yes" and "Gatekeeper accepts: yes" among them;
+- the disk image before it is sent: intact, its signature, the Developer ID Application identity, the secure timestamp, the signing identifier, and "Disk image holds the app and the Applications link only", each yes; "Disk image ticket stapled: not checked (not notarized yet)";
+- the app on the mounted image: all ten answers yes, "Ticket stapled: yes" and "Gatekeeper accepts: yes" among them;
+- "Send the disk image to Apple's notary service now?", answered y, then "Notarization of the disk image accepted: yes";
+- the disk image as users get it: the same lines, now with "Disk image ticket stapled: yes", and the app on it all yes again;
+- the `Archive:` and `Disk image:` lines, then "Nothing was uploaded to GitHub."
+
+No line began with "Not detached:", and afterwards the planning session found no image of the check in `hdiutil info`.
+
+So these are seen on a real Developer ID, on macOS 27.2.1: codesign of an image with the secure timestamp and an identifier of its own; the Developer ID requirement tested on an image; `notarytool submit` of an image, which Apple accepted; `stapler staple` and `stapler validate` on an image; attaching an image that is signed, and one that is stapled; and `syspolicy_check distribution` exiting 0 on an app on a volume mounted read-only.
+
+**Not yet seen:** what a person sees when opening the image, the first launch of a downloaded image or app, and every step of Publish for the image. GitHub's runner has an older macOS than this Mac, so `syspolicy_check` on an app on a mounted volume is still to be seen there.
 
 ## Running the probes
 
