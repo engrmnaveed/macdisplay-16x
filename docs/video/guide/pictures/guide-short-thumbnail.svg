@@ -14,6 +14,6 @@
   <text class="muted" x="540" y="330" font-size="46" text-anchor="middle">Your Mac on an external monitor</text>
   <text x="540" y="510" font-size="150" text-anchor="middle">Text too big?</text>
   <text x="540" y="620" font-size="72" text-anchor="middle">Too small?</text>
-  <text class="accent" x="540" y="1290" font-size="92" text-anchor="middle">Pick your size.</text>
-  <text class="accent" x="540" y="1400" font-size="92" text-anchor="middle">Keep it sharp.</text>
+  <text class="accent" x="540" y="1290" font-size="92" text-anchor="middle">Every size</text>
+  <text class="accent" x="540" y="1400" font-size="92" text-anchor="middle">your monitor has.</text>
 </svg>

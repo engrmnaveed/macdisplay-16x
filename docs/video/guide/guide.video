@@ -43,7 +43,7 @@ say Display 16X shows every size your monitor can do. Point at one to see it, an
 
 show panel-home
 focus 22 60 340 225
-head The sharp ones *macOS hides*, too
+head The sharp ones macOS *leaves off its list*
 say The row of letters is text size. Larger text on the left, more space on the right, including the HiDPI sizes macOS hides.
 
 show docs/video/guide/pictures/hidpi.svg
@@ -62,24 +62,6 @@ show panel-keep-revert
 focus 22 60 340 280
 head Keep it, or it *goes back*
 say Pick a size, and the app asks: Keep, or Revert. If you don't answer, it goes back by itself after 15 seconds.
-
-chapter More sizes
-show detail-scaling-waiting
-focus 15 885 354 300
-head Still between *two sizes?*
-line Off until you switch it on, in Settings → Advanced.
-say More sizes adds sizes macOS doesn't offer, screens that exist only in the Mac, and HiDPI for a panel that has none.
-say Add Fine Steps fills in sizes across the panel's range. Or type one of your own.
-
-show window-preview-install
-head Every byte, *before it writes*
-say It shows every byte before it writes, and writes only with your administrator password.
-
-show detail-scaling-installed
-focus 15 880 354 300
-head And *a way back*
-line The main display needs its cable replugged, or a logout.
-say The display goes dark for a few seconds, then the page shows which sizes macOS took. Remove takes them out again.
 
 chapter Install
 card
@@ -157,13 +139,34 @@ show settings-shortcuts
 head Shortcuts and *links*
 say Any command can have a keyboard shortcut. And display16x links let the Shortcuts app and other apps do the same.
 
-chapter HDR and color
+chapter HDR, color and more sizes
 show detail-color-on
 focus 15 885 354 420
 head HDR and *color*
 line Off until you switch it on, in Settings → Advanced.
-hold 10.5
 say Switch HDR on and off, choose color profiles with a fallback and one for HDR, and keep Night Shift out of HDR.
+
+show detail-scaling-waiting
+focus 15 885 354 300
+head More *sizes*
+line Off until you switch it on, in Settings → Advanced.
+say More sizes adds sizes macOS doesn't offer, screens that exist only in the Mac, and HiDPI for a panel that has none.
+
+show window-preview-install
+head Every byte, *before it writes*
+say It shows every byte before it writes, and writes only with your administrator password.
+
+show detail-scaling-installed
+focus 15 880 354 300
+head And *a way back*
+line The main display needs its cable replugged, or a logout.
+say The display goes dark for a few seconds, then the page shows which sizes macOS took. Remove takes them out again.
+
+card
+head Not yet *proven on a monitor*
+line HDR, color profiles and added sizes: macOS's side was proven on an LG SDQHD with test programs.
+line The app's own part has only been unit-tested.
+say One thing to know: for HDR, color and more sizes, the app's own part has only been unit-tested, not yet proven on a monitor.
 
 chapter Skins
 show skin-studio-panel skin-system-panel skin-graphite-panel skin-ember-panel skin-orchid-panel skin-moss-panel

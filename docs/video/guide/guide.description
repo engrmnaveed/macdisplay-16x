@@ -1,8 +1,8 @@
 TITLE
-Mac text too big or too small on an external monitor? Every HiDPI size, free (Display 16X guide)
+Mac text too big or small on an external monitor? Every HiDPI size it has, free (Display 16X guide)
 
 DESCRIPTION
-Is the text on your Mac's external monitor too big, too small or blurry? Display 16X puts every size the monitor can show on one strip in the menu bar, the sharp HiDPI sizes macOS hides too, and can add sizes in between. A new size asks Keep or Revert, and goes back by itself if you don't answer. It also controls the monitor's own brightness and volume, from the menu bar and from your Mac's keys. Free and open source. This guide shows all of it, in {duration}.
+Is the text on your Mac's external monitor too big, too small or blurry? Display 16X puts every size the monitor can show on one strip in the menu bar, including sharp HiDPI sizes macOS leaves off the list it gives apps. A new size asks Keep or Revert, and goes back by itself if you don't answer. It also controls the monitor's own brightness and volume, from the menu bar and from your Mac's keys. Free and open source. This guide shows all of it, in {duration}.
 
 Install with Homebrew:
 brew install --cask engrmnaveed/tap/display16x
@@ -14,7 +14,7 @@ Chapters
 Good to know
 - Needs macOS 14 or later on a Mac with Apple silicon.
 - Where the video says "measured", it was on a Lenovo P32p-20 (3840 × 2160) or an LG SDQHD (2560 × 2880), with macOS 27.2.1.
-- More sizes, virtual screens, and HDR and color are off until you switch them on. Adding sizes was proven on a monitor with test programs; the app's own steps for it are unit-tested. macOS may leave out some of the sizes you add, and the page says which.
+- HDR and color, More sizes and virtual screens are off until you switch them on. macOS's side of them was proven on a monitor with test programs; the app's own part has only been unit-tested, not yet proven on a monitor.
 
 User guide, text size: https://github.com/engrmnaveed/macdisplay-16x/blob/main/docs/guide/text-size.md
 User guide, more sizes: https://github.com/engrmnaveed/macdisplay-16x/blob/main/docs/guide/more-sizes.md
