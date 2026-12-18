@@ -138,6 +138,9 @@ jobs:
       GH_REPO: ${{ github.repository }}
       SIGNING: ${{ vars.RELEASE_SIGNING || 'developer-id' }}
       TAP_REPO: engrmnaveed/homebrew-tap
+      # The disk image under a name without the version, for the address that always gives the
+      # latest release's. scripts/release-files makes it.
+      LATEST_IMAGE: display16x-macos-arm64.dmg
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -208,14 +211,17 @@ jobs:
                 stop "No signed archive is staged for $GITHUB_REF_NAME. On the Mac that holds the Developer ID, run scripts/sign-release release $version, then use Re-run failed jobs on this run."
               fi
               # The draft holds the signed archive and the disk image, each with its checksum, and
-              # nothing else. A release is not published without its disk image.
-              assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | LC_ALL=C sort)"
+              # nothing else. A release is not published without its disk image. An earlier
+              # attempt of this job may have added its own two files before it failed: they are
+              # named here, left where they are, and replaced below.
+              assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' |
+                grep -vxF -e display16x.rb -e "$LATEST_IMAGE" | LC_ALL=C sort)"
               if ! grep -qx "$image" <<< "$assets" || ! grep -qx "$image.sha256" <<< "$assets"; then
                 stop "The draft release for $GITHUB_REF_NAME has no disk image, $image with its .sha256 file. Run scripts/sign-release release $version again, then use Re-run failed jobs on this run."
               fi
               expected="$(printf '%s\n' "$name" "$name.sha256" "$image" "$image.sha256" | LC_ALL=C sort)"
               if [[ "$assets" != "$expected" ]]; then
-                stop "The draft release for $GITHUB_REF_NAME must hold $name, $image and their .sha256 files, and nothing else. Run scripts/sign-release release $version again, then use Re-run failed jobs on this run."
+                stop "The draft release for $GITHUB_REF_NAME must hold $name, $image and their .sha256 files, and nothing else. Delete the draft, run scripts/sign-release release $version again, then use Re-run failed jobs on this run."
               fi
               gh release download "$GITHUB_REF_NAME" --pattern "$name" --pattern "$name.sha256" \
                 --pattern "$image" --pattern "$image.sha256" --dir "$release"
@@ -248,13 +254,14 @@ jobs:
 
       # The same questions about the disk image: the image's own signature, ticket and content,
       # then every question about the app on it, mounted read-only and hidden, and detached
-      # again however the check ends.
+      # again however the check ends. Only an image that passes is copied to its name without
+      # the version.
       - name: Check the disk image against GitHub's build
         if: env.SIGNING == 'developer-id'
         env:
           GH_TOKEN: ''
         run: |
-          scripts/check-signed-archive --image "$IMAGE" "$BUILT_ARCHIVE"
+          scripts/release-files copy-image "$IMAGE" "$BUILT_ARCHIVE"
           echo "- Disk image SHA-256: \`$(cut -d ' ' -f 1 "$IMAGE.sha256")\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the archive as Homebrew unpacks it
@@ -350,14 +357,15 @@ jobs:
           # The version's CHANGELOG.md section, then the text every release carries.
           scripts/release-notes "$version" "$SIGNING" "$CHANGED_FROM" > "$RUNNER_TEMP/release-notes.md"
 
-      # The archive, and for a Developer ID release the disk image, in one attestation. The
-      # action takes a file in shasum's format for more than one subject.
+      # The archive, and for a Developer ID release the disk image under both its names, in one
+      # attestation. The action takes a file in shasum's format for more than one subject, and
+      # keeps two names with one digest apart.
       - name: What to attest
         run: |
           cd "$RELEASE_DIR"
           files=(display16x-*-macos-arm64.zip)
           if [[ -n "${IMAGE:-}" ]]; then
-            files+=("$(basename "$IMAGE")")
+            files+=("$(basename "$IMAGE")" "$LATEST_IMAGE")
           fi
           shasum -a 256 "${files[@]}" > "$RUNNER_TEMP/attest-subjects.sha256"
           cat "$RUNNER_TEMP/attest-subjects.sha256"
@@ -366,6 +374,23 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: ${{ runner.temp }}/attest-subjects.sha256
+
+      # The draft holds the archive and the disk image already. The cask and the image's copy
+      # join them while it is a draft, since a published release's assets cannot be changed.
+      # Then the draft is downloaded again: it is published only if it holds exactly the files
+      # this run checked and made, byte for byte, and the two disk images are one file.
+      - name: Complete the draft and compare it
+        if: env.SIGNING == 'developer-id'
+        run: |
+          (cd "$RELEASE_DIR" && gh release upload "$GITHUB_REF_NAME" display16x.rb "$LATEST_IMAGE" --clobber)
+          draft="$(mktemp -d "$RUNNER_TEMP/display16x-draft.XXXXXX")"
+          gh release download "$GITHUB_REF_NAME" --dir "$draft"
+          if ! scripts/release-files compare "$RELEASE_DIR" "$draft"; then
+            message="The draft release for $GITHUB_REF_NAME does not hold exactly the files this run checked and made. The step's log names them. Delete the draft, run scripts/sign-release release ${GITHUB_REF_NAME#v} again, then use Re-run failed jobs on this run."
+            echo "::error::$message"
+            echo "- **Nothing was published:** $message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       - name: Publish the release
         id: release
@@ -383,9 +408,6 @@ jobs:
             echo "- v$newest is published already, so $GITHUB_REF_NAME is not marked as the latest release, and the tap keeps v$newest." >> "$GITHUB_STEP_SUMMARY"
           fi
           if [[ "$SIGNING" == developer-id ]]; then
-            # The draft holds the archive and the disk image already. The cask joins them while
-            # it is a draft, since a published release's assets cannot be changed.
-            gh release upload "$GITHUB_REF_NAME" display16x.rb
             gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$latest" \
               --title "Display 16X $GITHUB_REF_NAME" \
               --notes-file "$RUNNER_TEMP/release-notes.md"

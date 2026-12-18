@@ -214,7 +214,7 @@ set_names() {
 }
 clashes=0
 for file in scripts/sign-release scripts/check-signed-archive scripts/signing-common.zsh \
-    scripts/check-signing-material scripts/test-signing; do
+    scripts/release-files scripts/check-signing-material scripts/test-signing; do
     for name in $(set_names "$file" | grep -Fxf <(print -r -- "$zsh_names") || true); do
         say "test-signing: $file sets $name, a parameter zsh already has"
         clashes=$(( clashes + 1 ))
@@ -547,6 +547,78 @@ else
 fi
 signing_detach "$work/left-by-another-run" || true
 expect_detached "the image left by another run, detached by this test"
+
+say "The disk image under its name without the version (scripts/release-files):"
+latest_image="display16x-macos-arm64.dmg"
+versioned_image="display16x-$version-macos-arm64.dmg"
+files="$work/release-files"
+mkdir -p "$files/checked"
+
+# Runs scripts/release-files and keeps what it printed; the status is the script's.
+release_files() {
+    TMPDIR="$work/tmp" scripts/release-files "$@" > "$work/printed.txt" 2>&1
+}
+
+# An image that fails its check gives no copy, and takes away one that was there before.
+cp "$images/damaged.dmg" "$files/checked/$versioned_image"
+print -r -- "an older copy" > "$files/checked/$latest_image"
+if release_files copy-image --rehearsal "$files/checked/$versioned_image" "$zip"; then
+    say "test-signing: an image that fails its check: it was copied, and it must not be"
+    problems=$(( problems + 1 ))
+elif [[ -e "$files/checked/$latest_image" ]]; then
+    say "test-signing: an image that fails its check: a copy is there"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, no copy of an image that fails its check, and no older one left."
+fi
+expect_detached "the copy of an image that fails its check"
+
+cp "$images/good.dmg" "$files/checked/$versioned_image"
+if release_files copy-image --rehearsal "$files/checked/$versioned_image" "$zip" &&
+    cmp -s "$images/good.dmg" "$files/checked/$latest_image"; then
+    say "As expected, an image that passes its check is copied, byte for byte."
+else
+    say "test-signing: an image that passes its check was not copied as it is"
+    sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+fi
+expect_detached "the copy of an image that passes its check"
+
+# The comparison with the draft, with made-up files beside the two images. CHANGE is run in a
+# fresh copy of the checked files; then the comparison must say WANTED, or pass without one.
+for file in "display16x-$version-macos-arm64.zip" "display16x-$version-macos-arm64.zip.sha256" \
+    "$versioned_image.sha256" display16x.rb; do
+    print -r -- "made up: $file" > "$files/checked/$file"
+done
+compare_case() {
+    local label="$1" change="$2" wanted="${3:-}" code=0
+    rm -rf "$files/draft"
+    cp -R "$files/checked" "$files/draft"
+    (cd "$files/draft" && eval "$change")
+    release_files compare "$files/checked" "$files/draft" || code=$?
+    if [[ -z "$wanted" ]]; then
+        if (( code == 0 )); then
+            say "As expected, yes for $label."
+            return
+        fi
+    elif (( code == 1 )) && grep -qxF "$wanted" "$work/printed.txt" &&
+        grep -qx "FAILED: the draft does not hold exactly the files this run checked and made." "$work/printed.txt"; then
+        say "As expected, no for $label."
+        return
+    fi
+    say "test-signing: $label: the comparison with the draft said something else (status $code)"
+    sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+}
+compare_case "a draft that holds what was checked" ':'
+compare_case "a draft whose copy differs from the disk image" 'printf x >> "$latest_image"' \
+    "$versioned_image and $latest_image on the draft are not the same file."
+compare_case "a draft without the copy" 'rm "$latest_image"' "$latest_image is not on the draft."
+compare_case "a draft where both images were replaced after the check" \
+    'printf x >> "$versioned_image"; cp "$versioned_image" "$latest_image"' \
+    "$versioned_image on the draft is not the file this run checked or made."
+compare_case "a draft with a file nobody checked" 'print x > extra.dmg' \
+    "extra.dmg is on the draft, and this run neither checked nor made it."
 
 say "A case the check must accept:"
 # A larger signature than ad hoc, such as a Developer ID one with its certificates, can make

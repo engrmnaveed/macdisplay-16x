@@ -6,6 +6,13 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · One address for the newest disk image, from 0.5.5
+
+- **The owner's decision:** each release also carries its disk image under a name without the version, `display16x-macos-arm64.dmg`, so that one address always downloads the newest one, for a download button on the studio's page that never has to be edited. No such name for the ZIP, and the cask does not use it.
+- **It is the same file, not a second image.** Publish copies it from the image that has just passed its check, and publishes only a draft whose two images are byte for byte the same.
+- **The address follows the release marked latest.** A fix to an older line published after a newer version does not change it. Until 0.5.5 is published the address leads to a missing page, so a button that uses it can only go live after that.
+- **It has no checksum file of its own:** the address moves, so a checksum fetched from it could belong to a newer release than the image. Whoever wants to check a download takes the versioned file with its checksum.
+
 ## 18 December 2026 · A disk image beside the ZIP, from 0.5.5
 
 - **The owner's decision:** Display 16X is to be installable from a disk image too, and the README is to offer it. It ships in 0.5.5. The ZIP and the Homebrew cask stay as they are; the cask keeps installing from the ZIP.

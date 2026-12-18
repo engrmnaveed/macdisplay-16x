@@ -18,11 +18,19 @@ signing=${2:?usage: scripts/release-notes VERSION developer-id|adhoc [CHANGED_FR
 changed_from=${3:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 
-# A Developer ID release carries a disk image beside the archive, from 0.5.5 on; an ad hoc one
-# does not, since its image would hold the same app, not notarized.
+# The repository's address, from the cask's homepage, so it is written in one place.
+repository=$(sed -n 's/^  homepage "\(https:\/\/github\.com\/[^"]*\)"$/\1/p' "$root/packaging/homebrew/display16x.rb.in")
+if [ -z "$repository" ]; then
+    echo "scripts/release-notes: the cask template has no GitHub homepage" >&2
+    exit 1
+fi
+
+# A Developer ID release carries a disk image beside the archive, from 0.5.5 on, and the same
+# image under a name without the version (scripts/release-files). An ad hoc one has neither,
+# since its image would hold the same app, not notarized.
 case "$signing" in
     developer-id)
-        assets="display16x-$version-macos-arm64.zip holds the menu bar app with the display16x command inside it, and display16x-$version-macos-arm64.dmg holds the same app on a disk image, which is signed and notarized as well. Each has a SHA-256 file and a GitHub build-provenance attestation."
+        assets="display16x-$version-macos-arm64.zip holds the menu bar app with the display16x command inside it, and display16x-$version-macos-arm64.dmg holds the same app on a disk image, which is signed and notarized as well. Each of the two has a SHA-256 file and a GitHub build-provenance attestation. display16x-macos-arm64.dmg is the same disk image, byte for byte, under a name that does not change, so that $repository/releases/latest/download/display16x-macos-arm64.dmg always gives the latest release's."
         get="Install it with Homebrew from the engrmnaveed/tap tap, or download the disk image or the ZIP."
         signed="The app is signed with a Developer ID and notarized by Apple, so it opens without the Open Anyway step in Privacy & Security. Later versions signed with the same Developer ID are meant to keep the Accessibility permission for the brightness and volume keys." ;;
     adhoc)
@@ -41,13 +49,6 @@ if [ -n "$changed_from" ]; then
         developer-id)
             signed="$signed If you update from $changed_from, which was signed differently, give the Accessibility permission again once, by removing the old Display 16X entry under Privacy & Security, Accessibility, and adding the app again." ;;
     esac
-fi
-
-# The repository's address, from the cask's homepage, so it is written in one place.
-repository=$(sed -n 's/^  homepage "\(https:\/\/github\.com\/[^"]*\)"$/\1/p' "$root/packaging/homebrew/display16x.rb.in")
-if [ -z "$repository" ]; then
-    echo "scripts/release-notes: the cask template has no GitHub homepage" >&2
-    exit 1
 fi
 
 # A link in CHANGELOG.md is relative to the repository, such as docs/install.md#section. On
