@@ -8,11 +8,15 @@ successive renders, such as a bar being dragged, and from moves and fades betwee
 ```sh
 scripts/video/make-video docs/video/guide/guide.video                # the video and everything with it
 scripts/video/make-video docs/video/guide/guide.video --storyboard   # everything but the video
+scripts/video/make-video docs/video/guide/guide.video --draft        # the same before new lines are spoken
 scripts/video/make-video docs/video/guide/guide.video --from 58 --until 95   # part of it, for a quick look
 scripts/video/make-video docs/video/guide/guide.video --still 12,60    # single frames at full size, as PNGs
 scripts/video/make-video docs/video/guide/guide.video --fresh        # draw the app again first
 scripts/video/make-video docs/video/guide/guide.video --keep         # the video, then kept in final/
 ```
+
+`--draft` is for a changed script: nothing is spoken, a line without a kept take is timed by its
+length, and the script and the storyboard mark it NEW, so the words can be agreed on first.
 
 After the interface changes (a new skin, a new control), run it with `--fresh`: the video is
 rendered again, not made again. Then look at the storyboard. A `focus` rectangle may need a

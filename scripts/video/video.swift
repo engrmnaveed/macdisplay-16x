@@ -4,7 +4,7 @@
 // of the app comes from the render harness; this only places, scales and fades them, and
 // draws words and the background around them.
 //
-//   video SCENES --app DIR --out DIR [--icon PNG] [--storyboard] [--still S,S…] [--from SECONDS] [--until SECONDS]
+//   video SCENES --app DIR --out DIR [--icon PNG] [--draft] [--storyboard] [--still S,S…] [--from SECONDS] [--until SECONDS]
 //
 // The scene list's format is described in scripts/video/README.md.
 import AppKit
@@ -707,10 +707,14 @@ enum Ollama {
 final class Voice {
     let video: Video
     let folder: URL
+    /// With --draft nothing is spoken: a line without a kept take is timed by its length.
+    let draft: Bool
+    var unspoken: Set<Int> = []
     var clips: [URL?] = []
 
-    init(_ video: Video, out: URL) {
+    init(_ video: Video, out: URL, draft: Bool) {
         self.video = video
+        self.draft = draft
         folder = out.appendingPathComponent("voice")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
@@ -755,6 +759,10 @@ final class Voice {
             let key = SHA256.hash(data: Data("ollama|\(video.voiceModel)|\(video.voiceName)|\(line)".utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
             let wav = folder.appendingPathComponent("\(key).wav")
             if FileManager.default.fileExists(atPath: wav.path) { return wav }
+            if draft {
+                unspoken.insert(number)
+                return nil
+            }
             Ollama.check(model: video.voiceModel, voice: video.voiceName)
             let spokenFile = folder.appendingPathComponent("\(key).ollama.wav")
             Ollama.speak(line, number: number, model: video.voiceModel, voice: video.voiceName, to: spokenFile)
@@ -784,6 +792,12 @@ final class Voice {
         return Double(file.length) / file.fileFormat.sampleRate
     }
 
+    /// The length of a line nobody has spoken yet: 15.2 letters a second, measured over the
+    /// 37 lines of the guide's first narrated cut.
+    func guess(_ text: String) -> Double {
+        max(1.0, Double(spoken(text).count) / 15.2)
+    }
+
     /// Reading time for captions alone: about 150 words a minute, never under 1.6 seconds.
     static func reading(_ text: String) -> Double {
         max(1.6, Double(text.split(separator: " ").count) / 2.5 + 0.3)
@@ -804,7 +818,7 @@ func time(_ video: inout Video, voice: Voice, renders: Renders) {
             number += 1
             let clip = voice.clip(cue, number: number)
             voice.clips.append(clip)
-            let length = clip.map(Voice.length) ?? Voice.reading(cue)
+            let length = clip.map(Voice.length) ?? (voice.unspoken.contains(number) ? voice.guess(cue) : Voice.reading(cue))
             scene.cueTimes.append((clock + at, length))
             at += length + gap
         }
@@ -1464,7 +1478,7 @@ final class Painter {
         savePNG(canvas.image(), url.path)
     }
 
-    func storyboard(to url: URL, total: Double, voiceLabel: String) {
+    func storyboard(to url: URL, total: Double, voiceLabel: String, unspoken: Set<Int>) {
         let columns = video.vertical ? 5 : 3
         let tileWidth: CGFloat = video.vertical ? 300 : 560
         let tileHeight = tileWidth * video.size.height / video.size.width
@@ -1478,17 +1492,23 @@ final class Painter {
         canvas.words(heading, in: CGRect(x: gapSize, y: 36, width: size.width - 2 * gapSize, height: 60))
         let frameCanvas = Canvas(video.size)
         let list = captions(video)
+        var number = 0
         for (index, scene) in video.scenes.enumerated() {
             let column = index % columns, row = index / columns
             let x = gapSize + CGFloat(column) * (tileWidth + gapSize)
             let y = 120 + CGFloat(row) * (tileHeight + textHeight + gapSize)
-            let at = scene.motion.isEmpty ? scene.duration * 0.55 : scene.duration - tail
+            let at = scene.motion.isEmpty ? scene.duration * 0.6 : scene.duration - tail
             frame(index, at: at, global: scene.start + at, into: frameCanvas, captionsOn: list)
             canvas.draw(frameCanvas.image(), in: CGRect(x: x, y: y, width: tileWidth, height: tileHeight))
             var label = "\(index + 1)  ·  \(clock(scene.start))  ·  \(String(format: "%.1f", scene.duration)) s"
             if !scene.chapter.isEmpty { label += "  ·  chapter: \(scene.chapter)" }
             let lines = NSMutableAttributedString(attributedString: styled(label + "\n", size: 17, weight: .bold, color: color(0x0A8F7E)))
-            lines.append(styled((scene.cues + [scene.caption]).filter { !$0.isEmpty }.joined(separator: " ").replacingOccurrences(of: "*", with: ""), size: 15, color: color(0x24344A), lineHeight: 1.15))
+            for cue in scene.cues {
+                number += 1
+                let isNew = unspoken.contains(number)
+                lines.append(styled((isNew ? "NEW  " : "") + cue.replacingOccurrences(of: "*", with: "") + " ", size: 15, weight: isNew ? .semibold : .regular, color: color(isNew ? 0xB4470B : 0x24344A), lineHeight: 1.15))
+            }
+            lines.append(styled(scene.caption.replacingOccurrences(of: "*", with: ""), size: 15, color: color(0x24344A), lineHeight: 1.15))
             canvas.words(lines, in: CGRect(x: x, y: y + tileHeight + 10, width: tileWidth, height: textHeight - 14))
         }
         savePNG(canvas.image(), url.path)
@@ -1567,7 +1587,7 @@ func writeDescription(_ video: Video, total: Double, to url: URL) {
     try? Data(filled.utf8).write(to: url)
 }
 
-func writeScript(_ video: Video, total: Double, to url: URL) {
+func writeScript(_ video: Video, total: Double, unspoken: Set<Int>, to url: URL) {
     var text = "\(video.name): \(clock(total)), \(video.scenes.count) scenes\n"
     var number = 0
     for (index, scene) in video.scenes.enumerated() {
@@ -1580,7 +1600,7 @@ func writeScript(_ video: Video, total: Double, to url: URL) {
         text += "\n"
         for cue in scene.cues {
             number += 1
-            text += String(format: "  %02d  ", number) + cue.replacingOccurrences(of: "*", with: "") + "\n"
+            text += String(format: "  %02d  ", number) + (unspoken.contains(number) ? "NEW  " : "") + cue.replacingOccurrences(of: "*", with: "") + "\n"
         }
         if !scene.caption.isEmpty { text += "  caption: " + scene.caption.replacingOccurrences(of: "*", with: "") + "\n" }
     }
@@ -1601,11 +1621,12 @@ func flag(_ name: String) -> Bool {
     arguments.remove(at: index)
     return true
 }
-guard let appPath = option("--app"), let outPath = option("--out") else { fail("usage: video SCENES --app DIR --out DIR [--icon PNG] [--storyboard] [--still S,S…] [--from SECONDS] [--until SECONDS]") }
+guard let appPath = option("--app"), let outPath = option("--out") else { fail("usage: video SCENES --app DIR --out DIR [--icon PNG] [--draft] [--storyboard] [--still S,S…] [--from SECONDS] [--until SECONDS]") }
 let iconPath = option("--icon")
 let untilValue = option("--until").flatMap(Double.init)
 let fromValue = option("--from").flatMap(Double.init) ?? 0
-let boardOnly = flag("--storyboard")
+let draft = flag("--draft")
+let boardOnly = flag("--storyboard") || draft
 let stills = option("--still").map { $0.split(separator: ",").compactMap { Double($0) } } ?? []
 guard let scenesPath = arguments.first else { fail("name a scene list") }
 
@@ -1615,18 +1636,19 @@ try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: t
 let renders = Renders(app: URL(fileURLWithPath: appPath, isDirectory: true), look: video.look)
 renders.pictures = out.appendingPathComponent("pictures", isDirectory: true)
 renders.check(video)
-let voice = Voice(video, out: out)
+let voice = Voice(video, out: out, draft: draft)
 time(&video, voice: voice, renders: renders)
 let total = video.scenes.last.map { $0.start + $0.duration } ?? 0
 if !video.icon.isEmpty, video.icon != "none" { Renders.checkTracked(video.icon) }
 let chosenIcon = video.icon == "none" ? nil : video.icon.isEmpty ? iconPath : video.icon
 let painter = Painter(video, renders: renders, icon: chosenIcon.map(loadImage))
-let voiceLabel = video.voice == "say" ? "voice: \(video.voiceName)" : video.voice == "files" ? "voice: recorded"
+let newLines = voice.unspoken
+let voiceLabel = draft && !newLines.isEmpty ? "draft: \(newLines.count) new lines, marked, not spoken yet" : video.voice == "say" ? "voice: \(video.voiceName)" : video.voice == "files" ? "voice: recorded"
     : video.voice == "ollama" ? "voice: \(video.voiceModel)\(video.voiceName.isEmpty ? "" : " " + video.voiceName)" : "captions only"
 let base = out.appendingPathComponent(video.name).path
 
-painter.storyboard(to: URL(fileURLWithPath: base + "-storyboard.png"), total: total, voiceLabel: voiceLabel)
-writeScript(video, total: total, to: URL(fileURLWithPath: base + "-script.txt"))
+painter.storyboard(to: URL(fileURLWithPath: base + "-storyboard.png"), total: total, voiceLabel: voiceLabel, unspoken: newLines)
+writeScript(video, total: total, unspoken: newLines, to: URL(fileURLWithPath: base + "-script.txt"))
 writeDescription(video, total: total, to: URL(fileURLWithPath: base + "-description.txt"))
 writeSubtitles(captions(video), to: URL(fileURLWithPath: base + ".srt"))
 let background = video.thumbnailBackground.isEmpty ? nil : URL(fileURLWithPath: video.thumbnailBackground).path
