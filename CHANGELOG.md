@@ -2,16 +2,30 @@
 
 ## Unreleased
 
+## 0.5.5
+
+Display 16X can now be installed from a disk image. The app itself is the same as 0.5.4.
+
 ### New
 
-- Display 16X can be installed from a disk image too. Each release has `display16x-X.Y.Z-macos-arm64.dmg` beside the ZIP: open it, drag Display 16X to Applications, and open it from there. The disk image is signed with the Developer ID and notarized by Apple, and so is the app on it, and it has its own SHA-256 file and build-provenance attestation. The ZIP and the Homebrew cask stay as they were; the [install guide](docs/install.md#install-from-the-disk-image) has every step.
-- One address always downloads the newest disk image: https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg. Each release carries its disk image under that name too, the same file byte for byte.
+- **A disk image,** `display16x-0.5.5-macos-arm64.dmg`, beside the ZIP: open it, drag Display 16X to Applications, and open it from there. The disk image is signed with the Developer ID and notarized by Apple, and so is the app on it. It has its own SHA-256 file and build-provenance attestation. The ZIP and the Homebrew cask stay as they were. The [install guide](docs/install.md#install-from-the-disk-image) has every step.
+- **One address for the newest disk image:** https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg always downloads the latest release's. Each release from this one on carries its disk image under that name too, the same file byte for byte.
+
+### Updating
+
+- From 0.5.4: both versions are signed with the same Developer ID, so the Accessibility permission for the brightness and volume keys and Homebrew's approval are meant to stay. This is the first update to show it. If the keys stop working, the [install guide](docs/install.md#allow-the-brightness-and-volume-keys) says what to do.
+- **From 0.5.3 or earlier,** which were ad hoc signed, give the Accessibility permission once more: under **System Settings → Privacy & Security → Accessibility**, remove the old Display 16X entry with **−** and add the app again with **+**.
+
+### What was checked
+
+- On an Apple M5 Pro Mac with macOS 27.2.1: a trial disk image, made from a build of 0.5.4 by the same steps as this release's, was accepted by Apple's notary service and had its ticket stapled. It held the app and the link to Applications, and nothing else. Gatekeeper's check (`syspolicy_check`) accepted the app on it, whose executables were still the same as the unsigned build's apart from their signatures. This release's own disk image is made and checked the same way before it is published.
+- Not yet seen, because this release is the first to show it: opening a disk image downloaded from the release page and the first launch of the app from it, the address above, and the update from 0.5.4.
+- Still not tried under the Developer ID signature, as with 0.5.4: contrast, the volume keys on a monitor, a mode change with its revert, HDR and color, sleep and wake, the administrator prompt, and virtual screens.
 
 ### For developers
 
 - Publish copies the disk image to `display16x-macos-arm64.dmg`, only once the image has passed its check (`scripts/release-files copy-image`), attests it under both names, and adds the copy to the draft with the cask. Before it publishes, it downloads the draft again and compares it with the files it checked and made (`scripts/release-files compare`). It can be run again after it failed with those two files on the draft already; until now the cask alone was enough to stop a second attempt.
 - `scripts/sign-release release` also makes the disk image, from the same stapled app as the ZIP: a plain read-only image (UDZO on APFS) with the app and a link to Applications. It signs the image with the Developer ID, asks before it sends it to Apple as a second submission, staples its ticket, checks it as a download, and stages it on the draft release with the ZIP, after one question for both. `scripts/check-signed-archive --image` answers the image's own questions (intact, signature, Developer ID, timestamp, identifier, ticket, exactly the app and the link at its root) and every question about the app on it, mounted read-only and hidden, and detached again however the check ends. Publish stops when the draft has no image, checks it against GitHub's build, attests the ZIP and the image together, and publishes both. A release with `RELEASE_SIGNING=adhoc` has no image. `syspolicy_check` is now asked only about an app with a Developer ID signature and its ticket. `scripts/sign-release notarize` goes through the disk image too, so its steps are tried on a local build before a tag. `scripts/test-signing` rehearses all of it, with the image's refusals and its detaching.
-
 - Links in the release notes work on the release page. A changelog link is relative to the repository, such as `docs/install.md#…`; `scripts/release-notes` now turns each one into a full link to the file at the release's tag. 0.5.4's notes carried one over as it was, which led to a missing page until the published notes were corrected by hand. CI fails when the notes for the current version hold a relative link, or a link to a file that is not in the repository (`scripts/check-release-notes`).
 - `scripts/sign-release release` asks before the download with the build's real size. For 0.5.4 it said 1 MB for a build of about 6 MB, because it took only the first digit of the size when GitHub listed one build. The download was checked against its checksum as before.
 

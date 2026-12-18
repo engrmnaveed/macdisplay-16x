@@ -6,7 +6,7 @@ How a release is signed decides what you do when you install it and when you upd
 
 **From 0.5.4, releases are signed with a Developer ID and notarized by Apple.** Apple checks each one before it is published, and the ticket that says so is attached to the app, so macOS opens it without the **Open Anyway** step that earlier versions needed. The brightness and volume keys need the Accessibility permission once, as described [below](#allow-the-brightness-and-volume-keys).
 
-**Releases up to 0.5.3 were ad hoc signed** and not notarized. If you use one of them, the update to 0.5.4 asks one thing of you: give the Accessibility permission once more, because the signature it belongs to changes.
+**Releases up to 0.5.3 were ad hoc signed** and not notarized. If you use one of them, the update to 0.5.4 or later asks one thing of you: give the Accessibility permission once more, because the signature it belongs to changes.
 
 ## Install with Homebrew
 
@@ -26,7 +26,7 @@ The cask puts **Display 16X.app** in Applications and links the `display16x` com
 
 **If Homebrew says the cask is unavailable or does not exist,** your copy of the tap is older than the cask, which is the case if you tapped it before 26 November 2026 with automatic updates off. Run `brew update` and try again. If it still fails, install the release ZIP below and please [open an issue](https://github.com/engrmnaveed/macdisplay-16x/issues).
 
-- **Upgrade:** `brew upgrade --cask display16x`. If the app is running, Homebrew quits it, replaces it and opens it again. At the update from 0.5.3 or earlier to 0.5.4 the signature changes, so Homebrew may print "display16x's signer changed so macOS may prompt at next launch": give the Accessibility permission again, as described below.
+- **Upgrade:** `brew upgrade --cask display16x`. If the app is running, Homebrew quits it, replaces it and opens it again. At the update from 0.5.3 or earlier to 0.5.4 or later the signature changes, so Homebrew may print "display16x's signer changed so macOS may prompt at next launch": give the Accessibility permission again, as described below.
 - **Remove:** see [Remove Display 16X](#remove-display-16x).
 
 ## Install from the disk image
@@ -60,17 +60,17 @@ Then install the app:
 
 ## Install the release ZIP
 
-Download `display16x-X.Y.Z-macos-arm64.zip` and its `.sha256` file from the [releases page](https://github.com/engrmnaveed/macdisplay-16x/releases) into one folder. Check the download and unpack it there. The commands use version 0.5.4 as an example.
+Download `display16x-X.Y.Z-macos-arm64.zip` and its `.sha256` file from the [releases page](https://github.com/engrmnaveed/macdisplay-16x/releases) into one folder. Check the download and unpack it there. The commands use version 0.5.5 as an example.
 
 ```sh
-shasum -a 256 -c display16x-0.5.4-macos-arm64.zip.sha256
-ditto -x -k display16x-0.5.4-macos-arm64.zip .
+shasum -a 256 -c display16x-0.5.5-macos-arm64.zip.sha256
+ditto -x -k display16x-0.5.5-macos-arm64.zip .
 ```
 
 The SHA-256 file only shows that the download is complete, since it comes from the same place. Each release also has a GitHub build-provenance attestation, made by this repository's release workflow for the tagged commit. From 0.5.4 the ZIP holds the workflow's own build of that commit, signed and notarized on the maintainer's Mac; the workflow checks that it is the same build apart from its signatures before it attests and publishes it. Check the attestation with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh attestation verify display16x-0.5.4-macos-arm64.zip \
+gh attestation verify display16x-0.5.5-macos-arm64.zip \
   --repo engrmnaveed/macdisplay-16x \
   --signer-workflow engrmnaveed/macdisplay-16x/.github/workflows/release.yml
 ```
@@ -82,7 +82,7 @@ mkdir -p ~/.local/bin
 ln -sf "/Applications/Display 16X.app/Contents/MacOS/display16x" ~/.local/bin/display16x
 ```
 
-To update, download the new ZIP and replace the app in Applications. At the update from 0.5.3 or earlier to 0.5.4, give the Accessibility permission again, as described below.
+To update, download the new ZIP and replace the app in Applications. At the update from 0.5.3 or earlier to 0.5.4 or later, give the Accessibility permission again, as described below.
 
 ## Allow the first launch
 
@@ -119,7 +119,7 @@ The brightness and volume keys need the Accessibility permission. Everything els
 
 macOS gives the permission to the app's signature.
 
-**After the update from 0.5.3 or earlier to 0.5.4:** those versions are ad hoc signed and 0.5.4 is signed with the Developer ID, so the permission belongs to the version you replaced. The list still shows Display 16X switched on, but the keys do nothing. Select the **Display 16X** entry, remove it with **−**, add the app again with **+**, then close and open the panel. The same goes for builds you make yourself, which are ad hoc signed, after every rebuild.
+**After the update from 0.5.3 or earlier to 0.5.4 or later:** those versions are ad hoc signed and the later ones are signed with the Developer ID, so the permission belongs to the version you replaced. The list still shows Display 16X switched on, but the keys do nothing. Select the **Display 16X** entry, remove it with **−**, add the app again with **+**, then close and open the panel. The same goes for builds you make yourself, which are ad hoc signed, after every rebuild.
 
 **Between releases signed with the Developer ID:** each one satisfies the same signing requirement, which the release workflow checks before it publishes, and macOS ties the permission to that requirement, so it is meant to carry over with nothing to do. If the keys stop working after such an update although Display 16X is still switched on, remove the entry and add the app again as above, and please [open an issue](https://github.com/engrmnaveed/macdisplay-16x/issues).
 
