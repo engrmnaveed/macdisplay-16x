@@ -1,0 +1,16 @@
+{
+    "archiveFilename": "submission.zip",
+    "issues": [
+        {
+            "message": "Made-up issue.",
+            "path": "submission.zip/Display 16X.app/Contents/MacOS/display16x",
+            "severity": "error"
+        }
+    ],
+    "jobId": "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
+    "logFormatVersion": 1,
+    "status": "Invalid",
+    "statusSummary": "Archive contains critical validation errors",
+    "ticketContents": null,
+    "uploadDate": "2026-01-01T00:00:00Z"
+}

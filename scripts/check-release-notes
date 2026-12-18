@@ -1,0 +1,114 @@
+#!/bin/zsh
+# Fails when the release notes for the version in scripts/release-version hold a link that is
+# relative to the repository, or a full link to a file of this repository at the release's
+# tag that is not in it. On the release page, a relative link such as docs/install.md leads
+# to a missing page; 0.5.4's notes carried one until they were corrected by hand.
+# scripts/release-notes makes such links full; this checks what it prints, for either
+# signing and with the sentence for a changed signer. CI runs it.
+#
+#   scripts/check-release-notes
+set -euo pipefail
+
+ROOT="${0:A:h:h}"
+cd "$ROOT"
+
+problems=0
+problem() {
+    print -u2 "release notes: $1"
+    problems=$(( problems + 1 ))
+}
+
+# Every link target in Markdown text, one per line as LINE<TAB>TARGET: inline links and
+# pictures, reference definitions, and href and src attributes. Code, from a run of backticks
+# to the next run of as many, is left out.
+targets() {
+    awk '
+      function inline(text, number) {
+        while (match(text, /\]\([ \t]*/)) {
+          text = substr(text, RSTART + RLENGTH)
+          if (match(text, /^<[^>]*>/)) print number "\t" substr(text, 2, RLENGTH - 2)
+          else if (match(text, /^[^ \t)]+/)) print number "\t" substr(text, 1, RLENGTH)
+        }
+      }
+      function attributes(text, number,    value) {
+        while (match(text, /(href|src)[ \t]*=[ \t]*"[^"]*"/)) {
+          value = substr(text, RSTART, RLENGTH)
+          text = substr(text, RSTART + RLENGTH)
+          sub(/^[^"]*"/, "", value)
+          sub(/"$/, "", value)
+          print number "\t" value
+        }
+      }
+      {
+        rest = $0
+        if (match(rest, /^ ? ? ?\[[^]]+\]:[ \t]*/)) {
+          rest = substr(rest, RLENGTH + 1)
+          if (match(rest, /^[^ \t]+/)) print NR "\t" substr(rest, 1, RLENGTH)
+          next
+        }
+        # inline() and attributes() call match() too, so the run is taken out first.
+        while (match(rest, /`+/)) {
+          prose = substr(rest, 1, RSTART - 1)
+          fence = substr(rest, RSTART, RLENGTH)
+          rest = substr(rest, RSTART + RLENGTH)
+          inline(prose, NR)
+          attributes(prose, NR)
+          end = index(rest, fence)
+          if (end == 0) continue
+          rest = substr(rest, end + length(fence))
+        }
+        inline(rest, NR)
+        attributes(rest, NR)
+      }
+    '
+}
+
+# One line for each link in NOTES that is relative to the repository, or that names a file
+# of this repository at TAG that git does not track here.
+findings() {
+    local notes="$1" tag="$2" entry number target file
+    for entry in "${(@f)$(print -r -- "$notes" | targets)}"; do
+        [[ -n "$entry" ]] || continue
+        number="${entry%%$'\t'*}"
+        target="${entry#*$'\t'}"
+        if [[ "$target" == "$REPOSITORY"/(blob|raw)/"$tag"/* ]]; then
+            file="${target#"$REPOSITORY"/*/"$tag"/}"
+            file="${file%%[#?]*}"
+            git ls-files --error-unmatch -- "$file" > /dev/null 2>&1 ||
+                print -r -- "line $number links to $file at $tag, which is not in the repository"
+        elif [[ ! "$target" =~ '^[A-Za-z][A-Za-z0-9+.-]*:' && "$target" != //* ]]; then
+            print -r -- "line $number has a link relative to the repository: $target"
+        fi
+    done
+}
+
+VERSION="$(<scripts/release-version)"
+REPOSITORY="$(sed -n 's/^  homepage "\(https:\/\/github\.com\/[^"]*\)"$/\1/p' packaging/homebrew/display16x.rb.in)"
+[[ -n "$REPOSITORY" ]] || { print -u2 "release notes: the cask template has no GitHub homepage"; exit 1; }
+
+# The check sees a relative link, a reference definition and a missing file, and leaves full
+# links and code alone, so a pass below means something.
+made_up=$'See [the guide](docs/install.md), [a page](https://example.com/a) and `[code](x)`.\n'
+made_up+=$'[reference]: docs/install.md\n'
+made_up+="[gone]($REPOSITORY/blob/v0.0.0/docs/no-such-file.md) and [here]($REPOSITORY/blob/v0.0.0/docs/install.md#section)"
+expected=$'line 1 has a link relative to the repository: docs/install.md\n'
+expected+=$'line 2 has a link relative to the repository: docs/install.md\n'
+expected+='line 3 links to docs/no-such-file.md at v0.0.0, which is not in the repository'
+[[ "$(findings "$made_up" v0.0.0)" == "$expected" ]] || problem "the check does not find the links it should in made-up notes"
+
+# 0.5.4's notes carry the link its published notes were corrected to.
+notes="$(scripts/release-notes 0.5.4 developer-id)"
+[[ "$notes" == *"]($REPOSITORY/blob/v0.5.4/docs/install.md#allow-the-brightness-and-volume-keys)"* ]] ||
+    problem "0.5.4's notes do not carry the full link to the install guide that its published notes have"
+
+for signing in developer-id adhoc; do
+    notes="$(scripts/release-notes "$VERSION" "$signing" v0.0.0)"
+    for entry in "${(@f)$(findings "$notes" "v$VERSION")}"; do
+        if [[ -n "$entry" ]]; then
+            problem "in the $signing notes for $VERSION, $entry"
+        fi
+    done
+done
+
+(( problems == 0 )) || exit 1
+print "Release notes for $VERSION: no link relative to the repository, and every file they link to at v$VERSION is in it."

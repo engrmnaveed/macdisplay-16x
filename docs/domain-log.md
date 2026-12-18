@@ -6,6 +6,50 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · The disk image tried on the owner's Mac, before 0.5.5 is tagged
+
+- **The trial ran clean.** On the owner's Mac, on a local build of 0.5.4, `scripts/sign-release notarize` went through every step of a release but the download and the upload. Apple accepted the app and then the disk image made from it; both carry their tickets; every answer about the image and about the app on it was yes, Gatekeeper's included. Nothing was uploaded, and no image was left attached.
+- **So a release can carry a notarized disk image as designed:** two submissions to Apple, the app first, then the image, each with a ticket of its own.
+- **Not seen yet:** the image opened in Finder, the first launch of a copy downloaded from the release page, and the image's steps in Publish, which 0.5.5's own run is the first to reach. GitHub's runner has an older macOS (26.7.3) than the owner's Mac, so Gatekeeper's answer about an app on a mounted image is still to be seen there.
+
+## 18 December 2026 · One address for the newest disk image, from 0.5.5
+
+- **The owner's decision:** each release also carries its disk image under a name without the version, `display16x-macos-arm64.dmg`, so that one address always downloads the newest one, for a download button on the studio's page that never has to be edited. No such name for the ZIP, and the cask does not use it.
+- **It is the same file, not a second image.** Publish copies it from the image that has just passed its check, and publishes only a draft whose two images are byte for byte the same.
+- **The address follows the release marked latest.** A fix to an older line published after a newer version does not change it. Until 0.5.5 is published the address leads to a missing page, so a button that uses it can only go live after that.
+- **It has no checksum file of its own:** the address moves, so a checksum fetched from it could belong to a newer release than the image. Whoever wants to check a download takes the versioned file with its checksum.
+
+## 18 December 2026 · A disk image beside the ZIP, from 0.5.5
+
+- **The owner's decision:** Display 16X is to be installable from a disk image too, and the README is to offer it. It ships in 0.5.5. The ZIP and the Homebrew cask stay as they are; the cask keeps installing from the ZIP.
+- **Two submissions to Apple per release.** The app is notarized and stapled first, for the ZIP, and the image is made from that stapled app, then signed, notarized and stapled itself. Apple advises notarizing only the outermost container, but then the app on the image would have no ticket of its own, and a ZIP cannot be stapled. So a copy dragged out of the image carries its ticket, as the app from the ZIP does.
+- **An ad hoc release has no disk image.** It would hold the same app as the ZIP, not notarized and needing the same Open Anyway step, built in a path only a fork would use.
+- **A disk image is never the same bytes twice**, even from the same app, so a check compares what it holds, never the file. Its root holds the app and a link to Applications, and nothing else.
+- **Not seen yet:** everything about a Developer ID image, from its signature to Apple's answer, its ticket and what Gatekeeper says when a person opens it. The owner tries all but the last with `scripts/sign-release notarize` on a local build before 0.5.5 is tagged: a release that changes the signing flow is tried before its tag, as 0.5.4's was.
+
+## 18 December 2026 · 0.5.4 released, signed with the Developer ID and notarized
+
+- **The first signed release went through as designed, with one approval.** GitHub built 0.5.4 ad hoc and kept the build. On the owner's Mac, `scripts/sign-release release 0.5.4` downloaded that build, which matched its checksum, signed it, had Apple notarize it, stapled the ticket, answered yes to everything on the archive as users get it, Gatekeeper's answer and "same build as GitHub's" included, and staged it on a draft release. Publish, once the owner approved it, checked it again on GitHub's side and published it; the tap's cask is 0.5.4, and installing it from the tap, on a runner that never had Display 16X, passed.
+- **So these have now run and worked:** finding the tag's Release run, the download, the draft release, the upload, and Publish's Developer ID steps.
+- **Links in release notes must be full links.** A link in the changelog is relative to the repository; carried into the release notes as it was, it led to a missing page on the release page. The published notes were corrected by hand on the owner's word, the notes now turn such links into full links at the release's tag, and CI checks them. The download question also showed a wrong size, 1 MB for about 6 MB; only the number shown was wrong.
+- **Still open:** choosing between two certificates of the team, and what macOS and Homebrew show when 0.5.4 is installed over an earlier copy.
+
+## 18 December 2026 · Display 16X notarized and stapled
+
+- **The second run of `scripts/sign-release notarize`**, on the owner's Mac with the fix, ran to the end on a local build of 0.5.3. Apple accepted the app, the ticket was stapled, and the archive made again from the stapled app answered yes to everything as users get it: the Developer ID signature, the hardened runtime, the secure timestamp, the ticket, Gatekeeper's answer, and the same build as the unsigned one apart from its signatures. The files the run left show that notarytool's answer gave the submission's id and that Apple's log was fetched; nobody read the log.
+- **So a release can be signed and notarized as designed.** The first signed release, 0.5.4, is being prepared.
+- **A monitor works under the Developer ID signature, as the app's own log shows.** The stapled copy was unpacked from a local file and opened with a Lenovo P32p-20 attached. It reached the monitor over DDC at once. The Accessibility permission, given while it ran, took effect without a restart, and the brightness up key changed the monitor. The owner reports that the monitor's brightness slider worked too.
+- **An earlier claim is withdrawn.** It said the brightness keys worked on a monitor at the stapled app's first opening. In that run the app had no Accessibility permission and handled no key, and its log does not show whether a monitor was attached.
+- **Not seen yet under the signature:** contrast, the volume keys on a monitor, a mode change with its revert, HDR and color, sleep and wake, the administrator prompt, virtual screens, and the first launch of a downloaded copy. How macOS and Homebrew treat the first update from an ad hoc version to a signed one is not seen yet either.
+- **Still open:** downloading GitHub's build, the draft release and Publish's Developer ID steps, which 0.5.4's own run is the first to reach; and choosing between two certificates of the team.
+
+## 18 December 2026 · The first signing with the Developer ID
+
+- **What worked, on the owner's Mac with his Developer ID** (`scripts/sign-release notarize`, a local build): the identity was found from the Team ID and the kind alone; both executables satisfied the Developer ID requirement; the hardened runtime and a secure timestamp were on; and the signed app was still the same build as the unsigned one, apart from its signatures. So the "same build" rule of 17 December holds for a real Developer ID signature, not only for ad hoc ones of other sizes.
+- **Apple accepted the app.** The account is ready for notarization, and Apple's notary service accepts Display 16X as it is: private interfaces looked up at run time, the hardened runtime, no entitlements. The owner read the answer himself from the file the script had kept.
+- **What did not:** the first notarization stopped right after Apple's answer, on a bug of the script's own, before the answer was read, the ticket stapled or the app archived. It ended without a FAILED line. Two rules follow, both now in the scripts: a stop of the script's own always ends with one fixed line that says whether anything had been sent to Apple; and every line around the calls to Apple runs in the rehearsal, with made-up answers, before the owner runs it.
+- **Still open:** stapling, the ticket and Gatekeeper's answer, which the owner's next notarization run is the first to reach; choosing between two certificates of the team; and everything of a release on GitHub.
+
 ## 17 December 2026 · Releases are signed on the owner's Mac, to GitHub's own build
 
 - **Decided by the owner.** Releases are signed with his Developer ID and notarized by Apple, on his Mac, by one script he runs. The project certificate of decision 12 is skipped: releases go from ad hoc straight to the Developer ID, and the first signed release is 0.5.4. The signed archive is GitHub's own build of the tag, signed again on his Mac, not a local build: his Swift is newer than the runner's, and a local build would ship a binary the tests never ran.

@@ -1,12 +1,13 @@
 #!/bin/zsh
 # Rehearses the release signing scripts on a packaged build, with no Developer ID, no Apple and
-# no GitHub, and checks that scripts/check-signed-archive says no where it must. CI runs it
-# after the release archive is made.
+# no GitHub, and checks that scripts/check-signed-archive says no where it must, for the archive
+# and for the disk image. CI runs it after the release archive is made.
 #
 #   scripts/test-signing [ZIP]     ZIP is dist/display16x-X.Y.Z-macos-arm64.zip by default
 #
 # What it cannot reach: finding the identity in a keychain, the secure timestamp,
-# notarization, stapling, Gatekeeper and GitHub. docs/release.md lists those lines.
+# notarization of the app and of the disk image, stapling, Gatekeeper and GitHub.
+# docs/release.md lists those lines. It never runs spctl or syspolicy_check.
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
@@ -19,7 +20,12 @@ zip="${1:-dist/display16x-$version-macos-arm64.zip}"
 zip="${zip:A}"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/display16x-test-signing.XXXXXX")"
+# A full path with no link in it, as hdiutil info prints a mount point.
+work="${work:A}"
 trap 'rm -rf "$work"' EXIT
+# The checks below make their work folders, and so mount their disk images, under this one,
+# so an image left attached is found at its exact place, and no other run's is touched.
+mkdir -p "$work/tmp"
 export DISPLAY16X_SIGNING_LOG="$work/signing.log"
 : > "$DISPLAY16X_SIGNING_LOG"
 problems=0
@@ -60,10 +66,246 @@ signed_copy() {
 say "Settings and identity choice:"
 scripts/sign-release --self-test
 
+# The folders the rehearsals below leave in dist/sign-release are removed at the end.
+before_runs=(dist/sign-release/*(N))
+
+# Disk images still attached at a mount point under this test's folder, one per line.
+left_attached() {
+    hdiutil info | awk -F '\t' -v under="$work/" 'index($3, under) == 1 { print $3 }'
+}
+
+# After each case that mounts a disk image, none may be left attached. One that is gets
+# reported, then detached, so the next case starts clean.
+expect_detached() {
+    local label="$1" mounted
+    for mounted in "${(@f)$(left_attached)}"; do
+        [[ -n "$mounted" ]] || continue
+        say "test-signing: $label: a disk image was left attached"
+        problems=$(( problems + 1 ))
+        signing_detach "$mounted" || true
+    done
+}
+
 say "The release steps, rehearsed:"
 unset DISPLAY16X_SIGNING_LOG
-scripts/sign-release --rehearse release "$version" "$zip"
+TMPDIR="$work/tmp" scripts/sign-release --rehearse release "$version" "$zip"
 export DISPLAY16X_SIGNING_LOG="$work/signing.log"
+expect_detached "the rehearsed release"
+
+# Runs scripts/sign-release (or another copy of it, SCRIPT) to notarize a copy of the build,
+# rehearsed, with Apple's answer made up as PICK, and keeps what it printed.
+rehearse_notarize() {
+    local script="$1" pick="$2" code=0
+    rm -rf "$work/notarize"
+    mkdir -p "$work/notarize"
+    ditto -x -k "$zip" "$work/notarize"
+    DISPLAY16X_REHEARSAL_NOTARY="$pick" TMPDIR="$work/tmp" "$script" --rehearse notarize "$work/notarize/Display 16X.app" \
+        > "$work/printed.txt" 2>&1 || code=$?
+    expect_detached "notarize, rehearsed with the answer $pick"
+    return "$code"
+}
+
+# The run must stop with exactly one FAILED line, the one given, and, if a question is given,
+# "<question>: no" before it.
+expect_stop() {
+    local label="$1" failed="$2" question="${3:-}"
+    if [[ "$(grep -c '^FAILED' "$work/printed.txt")" != 1 ]]; then
+        say "test-signing: $label: not exactly one FAILED line"
+        sed 's/^/  /' "$work/printed.txt"
+        problems=$(( problems + 1 ))
+    elif ! grep -q "^FAILED: $failed" "$work/printed.txt"; then
+        say "test-signing: $label: the FAILED line is not \"$failed\""
+        sed 's/^/  /' "$work/printed.txt"
+        problems=$(( problems + 1 ))
+    elif [[ -n "$question" ]] && ! grep -qx "$question: no" "$work/printed.txt"; then
+        say "test-signing: $label: no \"$question: no\" answer"
+        problems=$(( problems + 1 ))
+    elif grep -q '^Archive: ' "$work/printed.txt"; then
+        say "test-signing: $label: it went on to make an archive"
+        problems=$(( problems + 1 ))
+    else
+        say "As expected, $label stops it with its own FAILED line."
+    fi
+}
+
+say "Notarization, rehearsed with each answer Apple can give:"
+# The notarize mode goes through every step of a release but the download and the upload: the
+# app, the archive, then the disk image made from the stapled app, sent, stapled and checked.
+if rehearse_notarize scripts/sign-release accepted && grep -qx "Notarization accepted: yes" "$work/printed.txt" &&
+    grep -q '^Archive: ' "$work/printed.txt" &&
+    grep -qx "Notarization of the disk image accepted: yes" "$work/printed.txt" &&
+    grep -qx "Disk image holds the app and the Applications link only: yes" "$work/printed.txt" &&
+    grep -q '^Disk image: .*/display16x-[0-9.]*-macos-arm64\.dmg$' "$work/printed.txt" &&
+    grep -qx "Nothing was uploaded to GitHub." "$work/printed.txt" &&
+    ! grep -q '^Not detached' "$work/printed.txt"; then
+    say "As expected, an accepted answer goes on to the ticket, the archive and the disk image, and nothing is uploaded."
+else
+    say "test-signing: an accepted answer did not go on to the archive and the disk image"
+    sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+fi
+rehearse_notarize scripts/sign-release image-invalid || true
+expect_stop "the disk image refused, after the app was accepted" "Apple did not accept the disk image." "Notarization of the disk image accepted"
+if grep -q '^Disk image: ' "$work/printed.txt"; then
+    say "test-signing: the disk image refused: it went on to name a disk image"
+    problems=$(( problems + 1 ))
+fi
+rehearse_notarize scripts/sign-release invalid || true
+expect_stop "an answer of Invalid" "Apple did not accept the app." "Notarization accepted"
+rehearse_notarize scripts/sign-release in-progress || true
+expect_stop "an answer still in progress" "Apple had not answered within 30 minutes." "Notarization accepted"
+rehearse_notarize scripts/sign-release unreadable || true
+expect_stop "an answer that cannot be read" "notarytool's answer could not be read" "Notarization accepted"
+rehearse_notarize scripts/sign-release disagree || true
+expect_stop "a log that disagrees with the answer" "notarytool's answer could not be read" "Notarization accepted"
+rehearse_notarize scripts/sign-release maybe || true
+expect_stop "an unknown made-up answer" "DISPLAY16X_REHEARSAL_NOTARY is not one of"
+
+say "Names zsh already has:"
+# A variable of these scripts must not be one of zsh's own parameters: the owner's first
+# notarization stopped on "read-only variable: status". The names come from a fixed list,
+# scripts/fixtures/zsh-parameters.txt, not from the zsh that runs this test, so the answer is
+# the same wherever it runs: zsh lists some special parameters only when they are set in the
+# environment (LC_ALL is set on GitHub's runners and not on the owner's Mac), and the modules
+# and the version of zsh may differ. The list's header says how it was made.
+zsh_names="$(grep -v '^#' scripts/fixtures/zsh-parameters.txt)"
+# The names each script sets: in declarations, assignments, for loops and read.
+set_names() {
+    # q is a single quote, which the program cannot hold itself. one_command is a value, quoted
+    # or not, followed by a command word.
+    awk -v q="'" '
+        BEGIN { one_command = "^(" q "[^" q "]*" q "|\"[^\"]*\"|[^ \t;|&" q "\"])*[ \t]+[A-Za-z_]" }
+        /^[ \t]*#/ || /# a deliberate stop/ { next }
+        {
+            line = $0
+            while (match(line, /(^|[^A-Za-z0-9_$-])(local|typeset|integer|float|declare|readonly|export)( +-[A-Za-z]+)*( +[A-Za-z_][A-Za-z0-9_]*(=[^ ;]*)?)+/)) {
+                n = split(substr(line, RSTART, RLENGTH), words, / +/)
+                for (i = 1; i <= n; i++) {
+                    word = words[i]; sub(/=.*/, "", word)
+                    if (word ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && word !~ /^(local|typeset|integer|float|declare|readonly|export)$/) print word
+                }
+                line = substr(line, RSTART + RLENGTH)
+            }
+            line = $0
+            while (match(line, /(^[ \t]*|[;&|{(][ \t]*|(then|do|else)[ \t]+)[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?=/)) {
+                word = substr(line, RSTART, RLENGTH)
+                sub(/(\[[^]]*\])?\+?=$/, "", word); sub(/.*[^A-Za-z0-9_]/, "", word)
+                line = substr(line, RSTART + RLENGTH)
+                # IFS and the locale parameters are there to be set for one command, as in
+                # IFS="|" read or LC_ALL=C sort: such a prefix, a value and then a command word,
+                # is let through for these names only. Any other prefix, such as status=x
+                # command, counts as setting the name.
+                if (word ~ /^(IFS|LANG|LC_ALL|LC_COLLATE|LC_CTYPE|LC_MESSAGES|LC_NUMERIC|LC_TIME)$/ &&
+                    line ~ one_command) continue
+                print word
+            }
+            line = $0
+            while (match(line, /(^[ \t]*|[;&|{(][ \t]*|(then|do|else)[ \t]+)(for|read)( +-[A-Za-z]+)*( +[A-Za-z_][A-Za-z0-9_]*)+/)) {
+                n = split(substr(line, RSTART, RLENGTH), words, /[ \t;&|{(]+/)
+                started = 0
+                for (i = 1; i <= n; i++) {
+                    if (words[i] == "for" || words[i] == "read") { started = 1; continue }
+                    if (started && words[i] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && words[i] != "in") print words[i]
+                }
+                line = substr(line, RSTART + RLENGTH)
+            }
+        }
+    ' "$1" | sort -u
+}
+clashes=0
+for file in scripts/sign-release scripts/check-signed-archive scripts/signing-common.zsh \
+    scripts/release-files scripts/check-signing-material scripts/test-signing; do
+    for name in $(set_names "$file" | grep -Fxf <(print -r -- "$zsh_names") || true); do
+        say "test-signing: $file sets $name, a parameter zsh already has"
+        clashes=$(( clashes + 1 ))
+    done
+done
+if (( clashes > 0 )); then
+    problems=$(( problems + clashes ))
+else
+    say "As expected, no script sets a name zsh already has."
+fi
+
+say "Stops the scripts do not report themselves:"
+# The guard on its own, with bodies that stop on a read-only parameter; on a failed command in
+# the middle of the body, and in a function the body calls, each with more after it; on a
+# failure after recording what was sent; and on their own reported stop; and one interrupted.
+# With errexit on in the caller, as in every signing script, a failed command must stop the
+# body where it is: nothing after it runs. The first line, set -euo pipefail, is the caller's.
+print -r -- 'set -euo pipefail
+source scripts/signing-common.zsh
+SIGNING_LOG="$1"
+zmodload zsh/system
+helper() {
+    cp /nonexistent/a /nonexistent/b 2>/dev/null
+    print -r -- "CONTINUED in a function after a failed command"
+}
+body() {
+    case "$2" in
+        read-only) local status; status=x ;; # a deliberate stop
+        middle) cp /nonexistent/a /nonexistent/b 2>/dev/null; print -r -- "CONTINUED after a failed command" ;;
+        nested) helper; print -r -- "CONTINUED after a function whose command failed" ;;
+        sent) signing_record "apple: The app was sent to Apple'"'"'s notary service."; false; print -r -- "CONTINUED after sending" ;;
+        reported) print -r -- "FAILED: reported by the body"; signing_record reported; exit 1 ;;
+        interrupted) kill -INT "$sysparams[pid]"; sleep 5 ;;
+    esac
+    print -r -- "CONTINUED to the end of the body"
+}
+signing_guarded "The body" "Nothing had been sent to Apple." body "$@"' > "$work/guard.zsh"
+shown_guard_log="${work/#$HOME/~}/guard.log"
+guard_case() {
+    local label="$1" pick="$2" expected="$3" printed
+    printed="$(zsh "$work/guard.zsh" "$work/guard.log" "$pick" 2>/dev/null)" && {
+        say "test-signing: the guard, $label: the run did not fail"; problems=$(( problems + 1 )); return; }
+    if [[ "$printed" == "$expected" ]]; then
+        say "As expected, the guard prints one FAILED line for $label."
+    else
+        say "test-signing: the guard, $label: printed something else"
+        print -r -- "$printed" | sed 's/^/  /'
+        problems=$(( problems + 1 ))
+    fi
+}
+guard_case "a read-only parameter" read-only \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failed command in the middle of the body" middle \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failed command in a function the body calls" nested \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+guard_case "a failure after sending" sent \
+    "FAILED: The body stopped on an error of its own, not on one of its answers. The app was sent to Apple's notary service. Tool output: $shown_guard_log"
+guard_case "a stop the body reported" reported "FAILED: reported by the body"
+guard_case "an interruption" interrupted \
+    "FAILED: The body was interrupted. Nothing had been sent to Apple. Tool output: $shown_guard_log"
+# A caller without errexit keeps its own setting: the guard does not turn it on in the body.
+sed '1s/^set -euo pipefail$/set -uo pipefail/' "$work/guard.zsh" > "$work/guard-without-errexit.zsh"
+if [[ "$(head -1 "$work/guard-without-errexit.zsh")" == "set -uo pipefail" ]] &&
+    printed="$(zsh "$work/guard-without-errexit.zsh" "$work/guard.log" nested 2>/dev/null)" &&
+    [[ "$printed" == *"CONTINUED to the end of the body"* && "$printed" != *FAILED* ]]; then
+    say "As expected, the guard keeps a caller's errexit off."
+else
+    say "test-signing: the guard, a caller without errexit: the guard changed its setting"
+    problems=$(( problems + 1 ))
+fi
+
+# The owner's first notarization stopped on "read-only variable: status" right after Apple's
+# answer, with no FAILED line. The same bug, put back into a copy of the script, must now end
+# with the guard's FAILED line.
+mkdir -p "$work/copy/scripts"
+for file in scripts/*(N); do
+    [[ "${file:t}" == sign-release ]] && continue
+    mkdir -p "$work/copy/${file:h}"
+    ln -s "$ROOT/$file" "$work/copy/$file"
+done
+bug='; local status; status=x' # a deliberate stop
+sed "s/^\\( *\\)read_notary_answer \"\\\$submitted\"\$/&$bug/" scripts/sign-release > "$work/copy/scripts/sign-release"
+chmod +x "$work/copy/scripts/sign-release"
+if ! grep -q 'status=x$' "$work/copy/scripts/sign-release"; then
+    say "test-signing: the bug could not be put back into a copy of sign-release"
+    problems=$(( problems + 1 ))
+else
+    rehearse_notarize "$work/copy/scripts/sign-release" accepted || true
+    expect_stop "the first run's bug, when put back," "The script stopped on an error of its own, not on one of its answers. Nothing had been sent to Apple."
+fi
 
 mkdir -p "$work/case"
 app="$work/case/Display 16X.app"
@@ -160,6 +402,224 @@ else
     say "As expected, an ad hoc app fails the Developer ID requirement."
 fi
 
+say "Disk images the check must refuse:"
+# An image made as scripts/sign-release makes one, signed ad hoc as its rehearsal signs one,
+# from a folder that holds a copy of the signed app at $app and a link to /Applications. EXTRA
+# names what to change in the folder first: nothing, an extra entry or another link.
+image_of() {
+    local image="$1" extra="${2:-}" folder="$work/image-folder"
+    rm -rf "$folder" "$image"
+    mkdir -p "$folder"
+    ditto --norsrc --noextattr --noacl "$app" "$folder/Display 16X.app"
+    case "$extra" in
+        extra-entry) ln -s /Applications "$folder/Applications"; cp "$work/marker" "$folder/Install" ;;
+        other-link) ln -s /tmp "$folder/Applications" ;;
+        *) ln -s /Applications "$folder/Applications" ;;
+    esac
+    hdiutil create -quiet -srcfolder "$folder" -volname "Display 16X" -fs APFS -format UDZO -o "$image"
+    codesign --sign - --timestamp=none --identifier com.16xbrains.macdisplay16x.dmg "$image" 2>> "$DISPLAY16X_SIGNING_LOG"
+}
+
+# Runs the check on a disk image, with FLAGS, and keeps its answers; the status is the check's.
+image_answers() {
+    TMPDIR="$work/tmp" scripts/check-signed-archive --image "$@" > "$work/answers.txt" 2>&1
+}
+
+# The check must stop with "<question>: no", and leave no image attached.
+expect_image_no() {
+    local label="$1" question="$2"; shift 2
+    if image_answers "$@"; then
+        say "test-signing: $label: the check passed, and it must not"
+        problems=$(( problems + 1 ))
+    elif ! grep -qx "$question: no" "$work/answers.txt"; then
+        say "test-signing: $label: no \"$question: no\" answer"
+        sed 's/^/  /' "$work/answers.txt"
+        problems=$(( problems + 1 ))
+    else
+        say "As expected, no for $label."
+    fi
+    expect_detached "$label"
+}
+
+images="$work/images"
+mkdir -p "$images"
+
+# Another app on the image: its command line tool is the marker program, which must not run.
+signed_copy "$app"
+cp "$work/marker" "$tool"
+codesign --force --sign - --options runtime --timestamp=none \
+    --identifier com.16xbrains.macdisplay16x.display16x "$tool" 2>> "$DISPLAY16X_SIGNING_LOG"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+image_of "$images/other-app.dmg"
+export DISPLAY16X_TEST_MARKER="$work/ran"
+rm -f "$DISPLAY16X_TEST_MARKER"
+expect_image_no "a disk image with another app" "Same build as GitHub's, apart from the signatures" --rehearsal "$images/other-app.dmg" "$zip"
+if [[ -e "$DISPLAY16X_TEST_MARKER" ]]; then
+    say "test-signing: a disk image with another app: the check ran its tool, and it must not"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, the check did not run the other app's tool."
+fi
+unset DISPLAY16X_TEST_MARKER
+
+signed_copy "$app"
+plutil -replace CFBundleVersion -string 1 "$app/Contents/Info.plist"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+image_of "$images/changed-file.dmg"
+expect_image_no "a disk image with a changed file in the app" "Same build as GitHub's, apart from the signatures" --rehearsal "$images/changed-file.dmg" "$zip"
+
+signed_copy "$app"
+image_of "$images/extra-entry.dmg" extra-entry
+expect_image_no "a disk image with an extra executable beside the app" "Disk image holds the app and the Applications link only" --rehearsal "$images/extra-entry.dmg" "$zip"
+if ! grep -qx "The disk image's volume holds: Applications, Display 16X.app, Install" "$work/answers.txt"; then
+    say "test-signing: a disk image with an extra executable beside the app: the check did not name what the volume holds"
+    problems=$(( problems + 1 ))
+fi
+
+image_of "$images/other-link.dmg" other-link
+expect_image_no "a disk image whose link does not point to /Applications" "Disk image holds the app and the Applications link only" --rehearsal "$images/other-link.dmg" "$zip"
+
+# The image as the release makes it, in a rehearsal: good. Asked as a release's image must
+# be, it has no ticket. stapler finds that on the image itself; syspolicy_check is not asked,
+# since the app on it has no Developer ID signature.
+image_of "$images/good.dmg"
+expect_image_no "a disk image with no ticket where it must have one" "Disk image ticket stapled" "$images/good.dmg" "$zip"
+
+# One changed byte in the middle of the image: its checksum no longer matches.
+cp "$images/good.dmg" "$images/damaged.dmg"
+middle=$(( $(stat -f %z "$images/damaged.dmg") / 2 ))
+printf '\x5a' | dd of="$images/damaged.dmg" bs=1 seek="$middle" count=1 conv=notrunc 2>/dev/null
+expect_image_no "a damaged disk image" "Disk image is intact" --rehearsal "$images/damaged.dmg" "$zip"
+if grep -q '^Disk image holds' "$work/answers.txt"; then
+    say "test-signing: a damaged disk image: it was mounted, and it must not be"
+    problems=$(( problems + 1 ))
+fi
+
+say "Disk images detached on every way out:"
+# A copy of the check that stops right after it has mounted the image: on an error of its own,
+# and on an interruption. The guard must detach the image in both.
+mkdir -p "$work/check-copy/scripts"
+for file in scripts/*(N); do
+    [[ "${file:t}" == check-signed-archive ]] && continue
+    mkdir -p "$work/check-copy/${file:h}"
+    ln -s "$ROOT/$file" "$work/check-copy/$file"
+done
+stop_case() {
+    local label="$1" stop="$2" failed="$3" code=0
+    sed "/^ *signing_attach \"\$copy\" \"\$volume\"/a\\
+$stop
+" scripts/check-signed-archive > "$work/check-copy/scripts/check-signed-archive"
+    chmod +x "$work/check-copy/scripts/check-signed-archive"
+    if ! grep -qxF "$stop" "$work/check-copy/scripts/check-signed-archive"; then
+        say "test-signing: $label: the stop could not be put into a copy of the check"
+        problems=$(( problems + 1 ))
+        return
+    fi
+    TMPDIR="$work/tmp" "$work/check-copy/scripts/check-signed-archive" --image --rehearsal "$images/good.dmg" "$zip" \
+        > "$work/printed.txt" 2>&1 || code=$?
+    if (( code == 0 )); then
+        say "test-signing: $label: the check passed, and it must not"
+        problems=$(( problems + 1 ))
+    elif [[ "$(grep -c '^FAILED' "$work/printed.txt")" != 1 ]] || ! grep -q "^FAILED: $failed" "$work/printed.txt"; then
+        say "test-signing: $label: not one FAILED line saying \"$failed\""
+        sed 's/^/  /' "$work/printed.txt"
+        problems=$(( problems + 1 ))
+    else
+        say "As expected, $label ends with one FAILED line."
+    fi
+    expect_detached "$label"
+}
+stop_case "an error of the check's own after mounting" 'local status; status=x # a deliberate stop' \
+    "The check stopped on an error of its own, not on one of its answers."
+stop_case "an interruption after mounting" 'zmodload zsh/system; kill -INT "$sysparams[pid]"; sleep 5 # a deliberate stop' \
+    "The check was interrupted."
+
+# An image another run left attached is neither in the way nor touched.
+mkdir -p "$work/left-by-another-run"
+hdiutil attach -quiet -readonly -nobrowse -noautoopen -noverify -mountpoint "$work/left-by-another-run" "$images/good.dmg"
+if image_answers --rehearsal "$images/good.dmg" "$zip" &&
+    [[ "$(left_attached)" == "$work/left-by-another-run" ]]; then
+    say "As expected, an image left attached by another run is neither in the way nor touched."
+else
+    say "test-signing: an image left attached by another run: the check failed, or changed what was attached"
+    sed 's/^/  /' "$work/answers.txt"
+    problems=$(( problems + 1 ))
+fi
+signing_detach "$work/left-by-another-run" || true
+expect_detached "the image left by another run, detached by this test"
+
+say "The disk image under its name without the version (scripts/release-files):"
+latest_image="display16x-macos-arm64.dmg"
+versioned_image="display16x-$version-macos-arm64.dmg"
+files="$work/release-files"
+mkdir -p "$files/checked"
+
+# Runs scripts/release-files and keeps what it printed; the status is the script's.
+release_files() {
+    TMPDIR="$work/tmp" scripts/release-files "$@" > "$work/printed.txt" 2>&1
+}
+
+# An image that fails its check gives no copy, and takes away one that was there before.
+cp "$images/damaged.dmg" "$files/checked/$versioned_image"
+print -r -- "an older copy" > "$files/checked/$latest_image"
+if release_files copy-image --rehearsal "$files/checked/$versioned_image" "$zip"; then
+    say "test-signing: an image that fails its check: it was copied, and it must not be"
+    problems=$(( problems + 1 ))
+elif [[ -e "$files/checked/$latest_image" ]]; then
+    say "test-signing: an image that fails its check: a copy is there"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, no copy of an image that fails its check, and no older one left."
+fi
+expect_detached "the copy of an image that fails its check"
+
+cp "$images/good.dmg" "$files/checked/$versioned_image"
+if release_files copy-image --rehearsal "$files/checked/$versioned_image" "$zip" &&
+    cmp -s "$images/good.dmg" "$files/checked/$latest_image"; then
+    say "As expected, an image that passes its check is copied, byte for byte."
+else
+    say "test-signing: an image that passes its check was not copied as it is"
+    sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+fi
+expect_detached "the copy of an image that passes its check"
+
+# The comparison with the draft, with made-up files beside the two images. CHANGE is run in a
+# fresh copy of the checked files; then the comparison must say WANTED, or pass without one.
+for file in "display16x-$version-macos-arm64.zip" "display16x-$version-macos-arm64.zip.sha256" \
+    "$versioned_image.sha256" display16x.rb; do
+    print -r -- "made up: $file" > "$files/checked/$file"
+done
+compare_case() {
+    local label="$1" change="$2" wanted="${3:-}" code=0
+    rm -rf "$files/draft"
+    cp -R "$files/checked" "$files/draft"
+    (cd "$files/draft" && eval "$change")
+    release_files compare "$files/checked" "$files/draft" || code=$?
+    if [[ -z "$wanted" ]]; then
+        if (( code == 0 )); then
+            say "As expected, yes for $label."
+            return
+        fi
+    elif (( code == 1 )) && grep -qxF "$wanted" "$work/printed.txt" &&
+        grep -qx "FAILED: the draft does not hold exactly the files this run checked and made." "$work/printed.txt"; then
+        say "As expected, no for $label."
+        return
+    fi
+    say "test-signing: $label: the comparison with the draft said something else (status $code)"
+    sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+}
+compare_case "a draft that holds what was checked" ':'
+compare_case "a draft whose copy differs from the disk image" 'printf x >> "$latest_image"' \
+    "$versioned_image and $latest_image on the draft are not the same file."
+compare_case "a draft without the copy" 'rm "$latest_image"' "$latest_image is not on the draft."
+compare_case "a draft where both images were replaced after the check" \
+    'printf x >> "$versioned_image"; cp "$versioned_image" "$latest_image"' \
+    "$versioned_image on the draft is not the file this run checked or made."
+compare_case "a draft with a file nobody checked" 'print x > extra.dmg' \
+    "extra.dmg is on the draft, and this run neither checked nor made it."
+
 say "A case the check must accept:"
 # A larger signature than ad hoc, such as a Developer ID one with its certificates, can make
 # codesign grow the __LINKEDIT segment. The check allows that and nothing else.
@@ -174,6 +634,20 @@ else
     sed 's/^/  /' "$work/answers.txt"
     problems=$(( problems + 1 ))
 fi
+if image_answers --rehearsal "$images/good.dmg" "$zip"; then
+    say "As expected, yes for a disk image made as the release makes it."
+else
+    say "test-signing: a disk image made as the release makes it: the check refused it"
+    sed 's/^/  /' "$work/answers.txt"
+    problems=$(( problems + 1 ))
+fi
+expect_detached "a disk image made as the release makes it"
+
+after_runs=(dist/sign-release/*(N))
+for run in ${after_runs:|before_runs}; do
+    rm -rf "$run"
+done
+rm -rf "$work/copy/dist"
 
 if (( problems > 0 )); then
     say "FAILED: $problems signing test(s)."

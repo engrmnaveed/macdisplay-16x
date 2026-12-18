@@ -5,7 +5,7 @@
 # Display 16X
 
 **Your external monitors, controlled from the menu bar.**<br>
-Hardware brightness and volume, keys that reach the monitor, every text size it can show, and your desk arranged in a click.
+Hardware brightness and volume, keys that reach the monitor, sharp text sizes, and your desk arranged in a click.
 
 [![Latest release](https://img.shields.io/github/v/release/engrmnaveed/macdisplay-16x?label=release&style=flat-square&color=4DF2CF&labelColor=16253A)](https://github.com/engrmnaveed/macdisplay-16x/releases/latest)
 ![macOS 14 or later](https://img.shields.io/badge/macOS-14%2B-4DF2CF?style=flat-square&labelColor=16253A)
@@ -27,6 +27,8 @@ Hardware brightness and volume, keys that reach the monitor, every text size it 
 brew install --cask engrmnaveed/tap/display16x
 ```
 
+Or [download the disk image](https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg), open it and drag **Display 16X** to **Applications**. The ZIP is in the [latest release](https://github.com/engrmnaveed/macdisplay-16x/releases/latest).
+
 <table>
 <tr>
 <td align="center" width="25%" valign="top">1️⃣<br>Open <b>Display 16X</b> from Applications. macOS stops it once: click <b>Done</b>.</td>
@@ -37,7 +39,7 @@ brew install --cask engrmnaveed/tap/display16x
 </table>
 
 > [!NOTE]
-> Every release so far is ad hoc signed and not notarized by Apple. After each update, allow the first launch again, and give the Accessibility permission again: remove the old Display 16X entry with <kbd>−</kbd> and add the app with <kbd>+</kbd>. Releases signed with the project's own certificate will keep the Accessibility permission from one version to the next. The [install guide](docs/install.md) has every step, the ZIP download with its checksum, and removal.
+> From 0.5.4, releases are signed with a Developer ID and notarized by Apple, so the app opens without the Open Anyway step. Releases up to 0.5.3 were ad hoc signed: if you update from one of them, give the Accessibility permission once more by removing the old Display 16X entry with <kbd>−</kbd> and adding the app with <kbd>+</kbd>. The [install guide](docs/install.md) has every step, the disk image and the ZIP with their checksums, and removal.
 
 ## What it does
 
@@ -62,7 +64,7 @@ Your Mac's brightness and volume keys reach the monitor under the pointer. Any c
 <td valign="top">
 
 🔠 **Text size and resolution**<br>
-Every size and HiDPI mode, the ones macOS hides too, plus refresh rate and rotation. **Keep** or **Revert**, and it goes back by itself.<br>
+The display's text sizes, sharp HiDPI ones included, one click each, plus refresh rate and rotation. **Keep** or **Revert**, and it goes back by itself.<br>
 <sub>Panel · display page · <code>display16x</code></sub>
 
 </td>

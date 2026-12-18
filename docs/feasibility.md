@@ -1113,7 +1113,150 @@ The first release signed with the Developer ID runs with the hardened runtime to
 
 Measured on this project's own binaries, the app's executable and `display16x`, both arm64. A copy re-signed ad hoc with other options was compared with GitHub's build, both with their signatures removed by `codesign --remove-signature`. The options tried were the hardened runtime, another identifier, and a larger designated requirement. The two were byte for byte the same.
 
-With a much larger signature (`--pagesize 4096`), 2 bytes differed. They are the `vmsize` of the `__LINKEDIT` segment command, which codesign grows, page-rounded, when the signature needs room. `--remove-signature` does not shrink it back. Setting that 8-byte field to zero in both copies made them identical again. A Developer ID signature carries certificates and is larger than an ad hoc one, so the check allows that field and nothing else. Not yet measured with a Developer ID signature itself.
+With a much larger signature (`--pagesize 4096`), 2 bytes differed. They are the `vmsize` of the `__LINKEDIT` segment command, which codesign grows, page-rounded, when the signature needs room. `--remove-signature` does not shrink it back. Setting that 8-byte field to zero in both copies made them identical again. A Developer ID signature carries certificates and is larger than an ad hoc one, so the check allows that field and nothing else. Measured with a Developer ID signature itself on 18 December 2026, in the first signed run below: the same build, unstapled.
+
+### The first signed run (18 December 2026, the owner at this Mac)
+
+The owner ran `scripts/sign-release notarize` on a local build, with his Developer ID, `notarytool` 1.1.4. Reported by the planning session; no agent ran it.
+
+What it settled:
+
+- The script found the identity in the keychain from the Team ID and the kind in the local settings file, and named neither.
+- On the app signed with the Developer ID, every answer the script makes before notarization was yes:
+  - the signature verifies;
+  - both executables satisfy the Developer ID requirement (Apple's anchor, the Developer ID intermediate, a Developer ID Application certificate);
+  - the hardened runtime is on;
+  - `codesign -dvv` shows a `Timestamp=` line, so the secure timestamp is there;
+  - no get-task-allow, and the signing identifiers are as expected;
+  - the same private interfaces resolve in the signed tool;
+  - it is the same build as the unsigned one once both signatures are removed, apart from `__LINKEDIT`'s size in memory.
+- The owner said yes to sending it. notarytool sent it and waited for Apple's answer.
+
+The script then stopped on a bug of its own (`read-only variable: status`) before it read Apple's answer, so nothing was stapled or archived. The bug is fixed, and the lines after Apple's answer now run in the rehearsal.
+
+Apple's answer was Accepted. The owner read it himself afterwards, with `plutil -extract status raw` on the answer file the script had written before it stopped. That settles three things:
+
+- the account is ready for notarization;
+- Apple's notary service accepts this app, with its private interface lookups and no entitlements;
+- notarytool's JSON answer to `submit --wait --output-format json` has a `status` key that `plutil` reads as the script does.
+
+Still open, because the script stopped before them: the `id` key of that answer, `notarytool log`, stapling, the archive made again from the stapled app, `stapler validate` and Gatekeeper's answer. The second run, below, settled all of them.
+
+### The second signed run (18 December 2026, the owner at this Mac)
+
+The owner ran `scripts/sign-release notarize` again, on `main` with the fix, on a local build of 0.5.3. Reported by the planning session from the script's own lines on his screen; no agent read its log or its files.
+
+What its lines show:
+
+- The identity was found again, and on the signed app every answer before notarization was yes, as in the first run.
+- Apple's answer was read as accepted: "Notarization accepted: yes".
+- `stapler staple` attached the ticket, and the stapled app was archived again with `ditto`.
+- The archive, unpacked again as users get it, answered yes to everything:
+  - the signature still verifies;
+  - the Developer ID requirement, the hardened runtime, the secure timestamp, no get-task-allow and the signing identifiers are all as before;
+  - the same private interfaces resolve;
+  - `stapler validate` says the ticket is stapled;
+  - `syspolicy_check distribution` accepts it. Its manual does not give its exit status; it exited 0 on this app, which it accepts.
+  - It is the same build as the unsigned one apart from the signatures, so stapling added no file but those the comparison leaves out.
+- Nothing was uploaded to GitHub.
+
+What its files show, checked by the planning session by name and size only: its work folder holds a `notary-answer.json` and a `notary-log.json`, and neither is empty. The script writes the log only after it has read a submission id, in the form of a UUID, from the answer's `id` key, and nothing but `notarytool log` with the keychain profile writes that file. So notarytool's JSON answer carried an `id` that the script read, and Apple's log was fetched. Nobody read what the log says. Never run yet: downloading GitHub's build of a tag, the draft release, Publish's Developer ID steps, and choosing between two certificates of the team. The release of 0.5.4, below, ran all of them but the last.
+
+**The first opening of the stapled app, and a claim withdrawn.** On 18 December 2026, from 04:54:09 to 04:56:09 local time, the stapled copy ran from the signing run's folder. Its log holds two lines only: "Key capture is off: Display 16X has no Accessibility permission (denied)." and, at quitting, "Key capture is off: the app is quitting." An earlier version of these notes (commit `22b8660`) said that in this run the brightness slider and the brightness keys worked on a monitor, from what had been passed on as the owner's report. That claim is withdrawn. The app handled no key in that run, and its log does not show whether a monitor was attached. All this run shows is that the stapled copy started and quit.
+
+**The stapled app on a monitor** (18 December 2026, from 05:30:02 local time, the owner at this Mac).
+
+The copy: the stapled archive of the second run, unpacked by the owner with `ditto -x -k` into a folder and opened by him. The planning session checked that app, yes or no only:
+- it satisfies the Developer ID requirement in `scripts/signing-common.zsh`;
+- `stapler validate` says yes;
+- `codesign -dv` shows `flags=0x10000(runtime)` and the identifier `com.16xbrains.macdisplay16x`.
+
+The app's own log, in order:
+- 05:30:02 "Display #1 connected: Built-in Retina Display."
+- 05:30:02 "Display #2 connected: LEN P32p-20."
+- 05:30:02 "Display 16X 0.5.3 started."
+- 05:30:02 "Key capture is off: Display 16X has no Accessibility permission (denied)."
+- 05:30:03 "DDC on #2: working, controls contrast hardwareBrightness input volume."
+- 05:30:12 "Key capture started.", after the owner added the app under Accessibility. The app was not restarted.
+- 05:35:22 "Brightness up key changed LEN P32p-20."
+
+So under a Developer ID signature with the hardened runtime:
+- DDC to the Lenovo P32p-20 worked from the start;
+- the Accessibility permission, given while the app ran, took effect at once;
+- the brightness up key changed the monitor.
+
+The owner was also asked to move the monitor's brightness slider and answered "Done". Slider writes are not kept in the log at the level it keeps, so that part is his report and nothing more. The connection the Lenovo was on was not recorded.
+
+Not tried under this signature:
+- contrast;
+- the volume keys on a monitor;
+- a mode change with its revert;
+- HDR and color;
+- sleep and wake;
+- the administrator prompt;
+- virtual screens.
+
+Nothing was learned about the first launch of a downloaded copy: this one was unpacked from a local file and carried no quarantine attribute.
+
+### The first signed release, 0.5.4 (18 December 2026, the owner at this Mac)
+
+The planning session tagged `v0.5.4` on the owner's word, with `scripts/tag-release 0.5.4 --push`, on `main` at `cbfe201`. Reported by the planning session from the script's own lines in the owner's screenshot and from what it read on GitHub; no agent read the script's log or its files.
+
+The Release run's **Build and archive** passed and kept `display16x-macos-arm64`, 6,161,164 bytes.
+
+`scripts/sign-release release 0.5.4`, in order:
+- the identity in the keychain: yes;
+- "Download GitHub's build of v0.5.4 from its Release run (1 MB)?", answered y;
+- "GitHub's build matches its checksum: yes";
+- every answer after signing yes, "Same build as GitHub's, apart from the signatures: yes" among them;
+- "Notarization accepted: yes";
+- on the archive as users get it, every answer yes, "Ticket stapled: yes" and "Gatekeeper accepts: yes" among them;
+- "Upload the signed archive to a draft release for v0.5.4 on GitHub?", answered y;
+- "Staged: the draft release for v0.5.4 holds the signed archive."
+
+On GitHub, the draft then held `display16x-0.5.4-macos-arm64.zip`, 6,204,092 bytes, and its `.sha256`.
+
+The owner approved Publish, and every step of it passed: the tap can be written, collect the archive, check the signed archive against GitHub's build, check it as Homebrew unpacks it, start the app, same signer as the last release, the cask and the notes, attest, publish, update the tap. **Install from the tap** passed. The release is the latest, the tap's cask is 0.5.4 with the published archive's SHA-256, and the archive's digest has attestations.
+
+So these ran for the first time and worked: finding the tag's Release run, the download, the draft release, the upload, and Publish's Developer ID steps. Never run yet: choosing between two certificates of the team.
+
+Two defects showed, both fixed since:
+- **The size in the download question.** It said 1 MB for a build of 6,161,164 bytes. gh gave the size as one line, and the script took the first character of that line: a subscript of zsh's `${(f)…}` treats a one-line answer as a string, so the size became 6 bytes, which rounds up to 1 MB. Only the number shown was wrong; the build matched its checksum. The script now takes the whole first line, and its self-test has a one-line and a two-line answer.
+- **A dead link in the published notes.** The 0.5.4 section of the changelog links to `docs/install.md#allow-the-brightness-and-volume-keys`, which is right in `CHANGELOG.md`. The notes carried that link over as it was, and on the release page it led to a 404. On the owner's word, the planning session corrected the published notes by hand to the full link at `v0.5.4`, which answers 200. `scripts/release-notes` now makes such links full at the release's tag, and CI checks the notes for the current version (`scripts/check-release-notes`). 0.5.3's notes had no such link, so this was the first time it showed.
+
+## 18 December 2026 · Disk images for the release · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+
+The owner asked for a disk image beside the ZIP, from 0.5.5. Before building it, the release session read hdiutil(1), codesign(1), notarytool(1), stapler(1) and syspolicy_check(1) on this Mac, and Apple's pages listed in [docs/release.md](release.md#sources); what they say about the order of signing is there, under "Why two submissions". codesign(1) says nothing about disk images, and syspolicy_check(1) speaks of app bundles only. Everything below was measured by the release session with images it made itself in its own folders, ad hoc signed or unsigned. No Developer ID image was made, nothing was sent to Apple, and no `spctl` or `syspolicy_check` was run.
+
+**Two images from the same folder never have the same bytes.** Made with `hdiutil create -srcfolder … -format UDZO`, from a small made-up folder, twice on APFS and twice on HFS+: both pairs differed in about 13,000 of 17,000 bytes, their sizes by a few bytes, and their CRC32 checksums. Each APFS volume had its own UUID. Mounted, each pair held the same entries, with the same modes, times and bytes; the file times are the source folder's. Signing an image adds its signature (about 360 bytes for an ad hoc one) and changes the bytes again; `hdiutil verify` still passes. So nothing can compare an image by its bytes. The check compares what the volume holds.
+
+**The root of a mounted image.** An image made as `scripts/sign-release` makes it, from this project's own build (0.5.4, ad hoc), mounted with `hdiutil attach -readonly -nobrowse -noautoopen`, holds exactly `Applications` (a link to `/Applications`) and `Display 16X.app`, with no hidden entry: the system adds nothing of its own to a volume mounted read-only. On GitHub's runner, macOS 26.7.3 (25G342), the same: `scripts/test-signing` made and mounted such images in the CI run of `main` at `7d958d4` on 18 December 2026, and the check found the two entries and nothing else.
+
+**Extended attributes.** hdiutil copies them from the source folder. Even with the app copied by `ditto --norsrc --noextattr --noacl`, every file and folder on the image carried `com.apple.provenance`, which macOS adds to files as they are written. `codesign --verify --deep --strict` passes on the app on the image.
+
+**Mounting and detaching.** Two copies of one image attach at the same time, each at its own mount point. `hdiutil info` lists each image's devices with the mount point as the third tab-separated field, and the image's first device detaches it. `stapler validate` on an image with no ticket says it "does not have a ticket stapled to it" and exits 65, from the image alone. An image with one changed byte fails `hdiutil verify` (exit 1).
+
+**Why the parent detaches.** With the guard's detaching taken out of a copy of the scripts, a check that stopped on an error of its own right after mounting left its image attached, and its work folder could not be removed, its files being on a read-only volume. With the guard as it is, `scripts/test-signing` finds nothing attached after such a stop, after an interruption, or after any refusal.
+
+### The owner's trial with the disk image (18 December 2026, the owner at this Mac)
+
+The owner ran `scripts/package-macos.sh`, which ended with "Packaged dist/Display 16X.app, version 0.5.4 (280)", then `scripts/sign-release notarize`, on `main` at `7d958d4`. Reported by the planning session from the script's own lines in the owner's screenshot; no agent read the run's log or files. In order:
+
+- the identity in the keychain: yes;
+- the app after signing: every answer yes, "Same build as the local build's, apart from the signatures: yes" among them;
+- "Send the signed app to Apple's notary service now?", answered y, then "Notarization accepted: yes";
+- the archive as users get it: every answer yes, "Ticket stapled: yes" and "Gatekeeper accepts: yes" among them;
+- the disk image before it is sent: intact, its signature, the Developer ID Application identity, the secure timestamp, the signing identifier, and "Disk image holds the app and the Applications link only", each yes; "Disk image ticket stapled: not checked (not notarized yet)";
+- the app on the mounted image: all ten answers yes, "Ticket stapled: yes" and "Gatekeeper accepts: yes" among them;
+- "Send the disk image to Apple's notary service now?", answered y, then "Notarization of the disk image accepted: yes";
+- the disk image as users get it: the same lines, now with "Disk image ticket stapled: yes", and the app on it all yes again;
+- the `Archive:` and `Disk image:` lines, then "Nothing was uploaded to GitHub."
+
+No line began with "Not detached:", and afterwards the planning session found no image of the check in `hdiutil info`.
+
+So these are seen on a real Developer ID, on macOS 27.2.1: codesign of an image with the secure timestamp and an identifier of its own; the Developer ID requirement tested on an image; `notarytool submit` of an image, which Apple accepted; `stapler staple` and `stapler validate` on an image; attaching an image that is signed, and one that is stapled; and `syspolicy_check distribution` exiting 0 on an app on a volume mounted read-only.
+
+**Not yet seen:** what a person sees when opening the image, the first launch of a downloaded image or app, and every step of Publish for the image. GitHub's runner has an older macOS than this Mac, so `syspolicy_check` on an app on a mounted volume is still to be seen there.
 
 ## Running the probes
 

@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+## 0.5.5
+
+Display 16X can now be installed from a disk image. The app itself is the same as 0.5.4.
+
+### New
+
+- **A disk image,** `display16x-0.5.5-macos-arm64.dmg`, beside the ZIP: open it, drag Display 16X to Applications, and open it from there. The disk image is signed with the Developer ID and notarized by Apple, and so is the app on it. It has its own SHA-256 file and build-provenance attestation. The ZIP and the Homebrew cask stay as they were. The [install guide](docs/install.md#install-from-the-disk-image) has every step.
+- **One address for the newest disk image:** https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg always downloads the latest release's. Each release from this one on carries its disk image under that name too, the same file byte for byte.
+
+### Updating
+
+- From 0.5.4: both versions are signed with the same Developer ID, so the Accessibility permission for the brightness and volume keys and Homebrew's approval are meant to stay. This is the first update to show it. If the keys stop working, the [install guide](docs/install.md#allow-the-brightness-and-volume-keys) says what to do.
+- **From 0.5.3 or earlier,** which were ad hoc signed, give the Accessibility permission once more: under **System Settings → Privacy & Security → Accessibility**, remove the old Display 16X entry with **−** and add the app again with **+**.
+
+### What was checked
+
+- On an Apple M5 Pro Mac with macOS 27.2.1: a trial disk image, made from a build of 0.5.4 by the same steps as this release's, was accepted by Apple's notary service and had its ticket stapled. It held the app and the link to Applications, and nothing else. Gatekeeper's check (`syspolicy_check`) accepted the app on it, whose executables were still the same as the unsigned build's apart from their signatures. This release's own disk image is made and checked the same way before it is published.
+- Not yet seen, because this release is the first to show it: opening a disk image downloaded from the release page and the first launch of the app from it, the address above, and the update from 0.5.4.
+- Still not tried under the Developer ID signature, as with 0.5.4: contrast, the volume keys on a monitor, a mode change with its revert, HDR and color, sleep and wake, the administrator prompt, and virtual screens.
+
+### For developers
+
+- Publish copies the disk image to `display16x-macos-arm64.dmg`, only once the image has passed its check (`scripts/release-files copy-image`), and adds the copy to the draft with the cask. The attestation is the versioned image's. Before it publishes, it downloads the draft again and compares it with the files it checked and made (`scripts/release-files compare`). It can be run again after it failed with those two files on the draft already; until now the cask alone was enough to stop a second attempt.
+- `scripts/sign-release release` also makes the disk image, from the same stapled app as the ZIP: a plain read-only image (UDZO on APFS) with the app and a link to Applications. It signs the image with the Developer ID, asks before it sends it to Apple as a second submission, staples its ticket, checks it as a download, and stages it on the draft release with the ZIP, after one question for both. `scripts/check-signed-archive --image` answers the image's own questions (intact, signature, Developer ID, timestamp, identifier, ticket, exactly the app and the link at its root) and every question about the app on it, mounted read-only and hidden, and detached again however the check ends. Publish stops when the draft has no image, checks it against GitHub's build, attests the ZIP and the image together, and publishes both. A release with `RELEASE_SIGNING=adhoc` has no image. `syspolicy_check` is now asked only about an app with a Developer ID signature and its ticket. `scripts/sign-release notarize` goes through the disk image too, so its steps are tried on a local build before a tag. `scripts/test-signing` rehearses all of it, with the image's refusals and its detaching.
+- Links in the release notes work on the release page. A changelog link is relative to the repository, such as `docs/install.md#…`; `scripts/release-notes` now turns each one into a full link to the file at the release's tag. 0.5.4's notes carried one over as it was, which led to a missing page until the published notes were corrected by hand. CI fails when the notes for the current version hold a relative link, or a link to a file that is not in the repository (`scripts/check-release-notes`).
+- `scripts/sign-release release` asks before the download with the build's real size. For 0.5.4 it said 1 MB for a build of about 6 MB, because it took only the first digit of the size when GitHub listed one build. The download was checked against its checksum as before.
+
+## 0.5.4
+
+The first release signed with a Developer ID and notarized by Apple. The app itself is the same as 0.5.3.
+
+### Signing
+
+- Display 16X is now signed with a Developer ID and notarized by Apple, with the ticket attached to the app. Gatekeeper accepts it, so its first launch needs no **Open Anyway** step in Privacy & Security.
+- **If you update from 0.5.3 or earlier,** which were ad hoc signed, give the Accessibility permission for the brightness and volume keys once more: under **System Settings → Privacy & Security → Accessibility**, remove the old Display 16X entry with **−** and add the app again with **+**. The [install guide](docs/install.md#allow-the-brightness-and-volume-keys) has the steps.
+- Later releases signed with the same Developer ID are meant to keep the Accessibility permission and Homebrew's approval from one version to the next. 0.5.5 will be the first update to show it.
+- The app now runs with macOS's hardened runtime, which notarization requires. It asks for no extra permission.
+
+### What was checked
+
+- On an Apple M5 Pro Mac with macOS 27.2.1: a build of 0.5.3, signed with the Developer ID by the same steps as this release, was accepted by Apple's notary service, had the ticket stapled, and was accepted by Gatekeeper's check (`syspolicy_check`), with its executables still the same as the unsigned build's apart from their signatures. This release's own app is signed and checked the same way before it is published.
+- Under the hardened runtime, the menu bar app started with its settings, wrote brightness on the built-in display, and took the brightness key.
+- The Developer ID signed copy of 0.5.3, with a Lenovo P32p-20 attached, as the app's log shows:
+  - it reached the monitor over DDC;
+  - the Accessibility permission, given while it ran, took effect without a restart;
+  - the brightness up key changed the monitor.
+
+  The developer reports that the monitor's brightness slider worked too.
+- Not yet tried under this signature: contrast, the volume keys on a monitor, a mode change with its revert, HDR and color, sleep and wake, the administrator prompt, and virtual screens. That copy was not downloaded, so it shows nothing about the first launch of a downloaded one.
+- Not yet seen: what macOS and Homebrew show at the first update from an ad hoc version to this one.
+
 ### For developers
 
 - Releases are signed with a Developer ID and notarized on the owner's Mac, no longer in the workflow. The Release run builds the app ad hoc and keeps it; `scripts/sign-release release X.Y.Z` downloads that very build, signs it inside out with the hardened runtime and a secure timestamp, has Apple notarize it, staples the ticket, archives it again and stages it on a draft release; after the one approval, Publish checks it against GitHub's build on a Mac runner and publishes it. The workflow holds no signing secret, prints no designated requirement, and keeps no notary log. `scripts/check-signed-archive` answers yes or no about a signed archive for both, `scripts/check-signing-material` keeps certificates, keys, profiles, the local signing settings and Team IDs out of the repository, and `scripts/test-signing` rehearses all of it in CI, ad hoc. The project certificate and the workflow's own signing are gone, and so is `scripts/notarize-macos.sh`. A repository without a Developer ID releases ad hoc by setting the variable `RELEASE_SIGNING` to `adhoc`. `docs/release.md` is rewritten for this.

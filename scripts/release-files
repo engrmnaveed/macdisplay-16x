@@ -1,0 +1,97 @@
+#!/bin/zsh
+# The last two things Publish does with a Developer ID release's files before it publishes them.
+# The Release workflow runs it; scripts/test-signing rehearses it.
+#
+#   scripts/release-files copy-image [--rehearsal] IMAGE BUILT
+#       Checks IMAGE (display16x-X.Y.Z-macos-arm64.dmg) against BUILT, GitHub's build, with
+#       scripts/check-signed-archive, and only when every answer is yes copies it, beside it,
+#       to display16x-macos-arm64.dmg. Each release carries the image under that name too, so
+#       one address always gives the image of the latest release:
+#       https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg
+#       --rehearsal is the check's own option, for an image signed ad hoc.
+#   scripts/release-files compare CHECKED DRAFT
+#       Both are folders: the files this run checked or made, and the draft release's files,
+#       downloaded again. They must hold the same names and the same bytes, and the two disk
+#       images on the draft must be one and the same file.
+#
+# The copy is made here, on GitHub's runner, and not by scripts/sign-release on the owner's Mac:
+# it can then only come from an image that has just passed the check, nothing more is signed,
+# sent to Apple or asked of the owner, and nobody stages two files that could differ.
+#
+# Exit status: 0 when the copy is made or the folders agree, 1 when not, 2 for a usage error.
+set -euo pipefail
+
+ROOT="${0:A:h:h}"
+LATEST_IMAGE="display16x-macos-arm64.dmg"
+
+usage() {
+    print -u2 "usage: scripts/release-files copy-image [--rehearsal] IMAGE BUILT"
+    print -u2 "       scripts/release-files compare CHECKED DRAFT"
+    exit 2
+}
+
+fail() {
+    print -r -- "FAILED: $1"
+    exit 1
+}
+
+copy_image() {
+    local -a flags
+    if [[ "${1:-}" == --rehearsal ]]; then
+        flags=(--rehearsal)
+        shift
+    fi
+    (( $# == 2 )) || usage
+    local image="$1" built="$2" copy="${1:h}/$LATEST_IMAGE"
+    [[ "${image:t}" =~ '^display16x-[0-9]+\.[0-9]+\.[0-9]+-macos-arm64\.dmg$' ]] ||
+        fail "${image:t} is not named as a release's disk image."
+    # A copy from before must not outlive an image that fails now.
+    rm -f "$copy"
+    "$ROOT/scripts/check-signed-archive" --image "${flags[@]}" "$image" "$built" ||
+        fail "${image:t} did not pass its check, so $LATEST_IMAGE was not made."
+    cp -X "$image" "$copy"
+    cmp -s "$image" "$copy" || fail "$LATEST_IMAGE is not the same file as ${image:t}."
+    print -r -- "$LATEST_IMAGE is the same file as ${image:t}."
+}
+
+compare() {
+    (( $# == 2 )) && [[ -d "$1" && -d "$2" ]] || usage
+    local checked="$1" draft="$2" file problems=0
+    local -a checked_files draft_files images
+    checked_files=("$checked"/*(DN:t))
+    draft_files=("$draft"/*(DN:t))
+    for file in "${checked_files[@]}"; do
+        if [[ ! -f "$draft/$file" ]]; then
+            print -r -- "$file is not on the draft."
+            problems=$(( problems + 1 ))
+        elif ! cmp -s "$checked/$file" "$draft/$file"; then
+            print -r -- "$file on the draft is not the file this run checked or made."
+            problems=$(( problems + 1 ))
+        fi
+    done
+    for file in "${draft_files[@]}"; do
+        if [[ ! -f "$checked/$file" ]]; then
+            print -r -- "$file is on the draft, and this run neither checked nor made it."
+            problems=$(( problems + 1 ))
+        fi
+    done
+    images=("$draft"/display16x-<->.<->.<->-macos-arm64.dmg(N:t))
+    if (( ${#images} != 1 )); then
+        print -r -- "The draft holds ${#images} disk images named with a version, not one."
+        problems=$(( problems + 1 ))
+    elif ! cmp -s "$draft/$images[1]" "$draft/$LATEST_IMAGE"; then
+        print -r -- "$images[1] and $LATEST_IMAGE on the draft are not the same file."
+        problems=$(( problems + 1 ))
+    fi
+    (( problems == 0 )) || fail "the draft does not hold exactly the files this run checked and made."
+    print -r -- "The draft holds exactly the ${#draft_files} files this run checked and made, and $LATEST_IMAGE is the same file as $images[1]."
+}
+
+verb="${1:-}"
+(( $# >= 1 )) || usage
+shift
+case "$verb" in
+    copy-image) copy_image "$@" ;;
+    compare) compare "$@" ;;
+    *) usage ;;
+esac
