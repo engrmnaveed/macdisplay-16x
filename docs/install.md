@@ -1,6 +1,6 @@
 # Install Display 16X
 
-Display 16X needs an Apple silicon Mac with macOS 14 or later. Each release on the [releases page](https://github.com/engrmnaveed/macdisplay-16x/releases) has one ZIP with the menu bar app, and the `display16x` command line tool inside it.
+Display 16X needs an Apple silicon Mac with macOS 14 or later. Each release on the [releases page](https://github.com/engrmnaveed/macdisplay-16x/releases) has the menu bar app, with the `display16x` command line tool inside it, in a ZIP and, from 0.5.5, on a disk image. Install it with Homebrew, from the disk image, or from the ZIP.
 
 How a release is signed decides what you do when you install it and when you update it. The release notes of each version say how it is signed.
 
@@ -28,6 +28,33 @@ The cask puts **Display 16X.app** in Applications and links the `display16x` com
 
 - **Upgrade:** `brew upgrade --cask display16x`. If the app is running, Homebrew quits it, replaces it and opens it again. At the update from 0.5.3 or earlier to 0.5.4 the signature changes, so Homebrew may print "display16x's signer changed so macOS may prompt at next launch": give the Accessibility permission again, as described below.
 - **Remove:** see [Remove Display 16X](#remove-display-16x).
+
+## Install from the disk image
+
+From 0.5.5, each release also has a disk image, `display16x-X.Y.Z-macos-arm64.dmg`, with the same app as the ZIP. The disk image is signed with the Developer ID and notarized by Apple, and so is the app on it.
+
+Download the disk image and its `.sha256` file from the [releases page](https://github.com/engrmnaveed/macdisplay-16x/releases) into one folder, and check the download there. The commands use version 0.5.5 as an example.
+
+```sh
+shasum -a 256 -c display16x-0.5.5-macos-arm64.dmg.sha256
+```
+
+The disk image has a GitHub build-provenance attestation too. Before the release workflow attests and publishes it, it checks the image's own signature and ticket, and that the app on it is the workflow's own build of the tagged commit apart from its signatures. Check the attestation with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify display16x-0.5.5-macos-arm64.dmg \
+  --repo engrmnaveed/macdisplay-16x \
+  --signer-workflow engrmnaveed/macdisplay-16x/.github/workflows/release.yml
+```
+
+Then install the app:
+
+1. Open the disk image. It holds **Display 16X** and a link to **Applications**.
+2. Drag **Display 16X** onto **Applications**.
+3. Eject the disk image in Finder.
+4. Open Display 16X from Applications, as described under [Allow the first launch](#allow-the-first-launch). Don't open it from the disk image: that copy is gone once the image is ejected.
+
+**What Homebrew does that the disk image and the ZIP don't:** the cask puts the `display16x` command on your `PATH`, linked into Homebrew's `bin` folder, `brew upgrade --cask display16x` updates the app, and `brew uninstall --cask --zap display16x` removes its settings folder too. From the disk image, the command is inside the app: link it as described under [Install the release ZIP](#install-the-release-zip). To update, download the new disk image and replace the app in Applications. To remove the app, see [Remove Display 16X](#remove-display-16x).
 
 ## Install the release ZIP
 
@@ -112,7 +139,7 @@ A requirement that starts with `identifier "com.16xbrains.macdisplay16x" and anc
 3. Quit Display 16X from its panel. Changes made over DDC, such as brightness and volume, stay in the monitor. HDR and a color profile you chose through the app stay too, as if you had set them in System Settings, where you can change them back.
 4. Remove the app:
    - **Homebrew:** `brew uninstall --cask display16x`. Add `--zap` to also remove the settings folder.
-   - **ZIP:** move **Display 16X.app** from Applications to the Trash, and remove the link you made, for example `rm ~/.local/bin/display16x`.
+   - **Disk image or ZIP:** move **Display 16X.app** from Applications to the Trash, and remove the link you made, if any, for example `rm ~/.local/bin/display16x`.
 5. The settings are one folder. To remove them by hand:
 
    ```sh
