@@ -199,6 +199,7 @@ struct Video {
     var voiceName = ""
     var voiceRate = 180
     var voiceFolder = ""
+    var voiceModel = ""          // voice ollama MODEL [VOICE]
     var captions = "burn"        // burn, file
     var brand = ""
     var pronounce: [(String, String)] = []
@@ -265,10 +266,20 @@ func parse(_ url: URL) -> Video {
                 video.voiceName = name.joined(separator: " ")
             case "files":
                 video.voiceFolder = words.dropFirst().joined(separator: " ")
+            case "ollama":
+                // voice ollama MODEL:TAG [VOICE]: the exact tag, so a clip is spoken by one model only.
+                guard words.count >= 2, words.count <= 3 else { fail("line \(number): voice ollama MODEL:TAG [VOICE]") }
+                let model = String(words[1])
+                let tag = model.split(separator: ":").last.map(String.init) ?? ""
+                guard model.contains(":"), !tag.isEmpty, tag != "latest" else {
+                    fail("line \(number): name the model's exact tag, such as phonon:31m-en, never latest")
+                }
+                video.voiceModel = model
+                video.voiceName = words.count == 3 ? String(words[2]) : ""
             case "none":
                 break
             default:
-                fail("line \(number): voice is none, say NAME [RATE], or files FOLDER")
+                fail("line \(number): voice is none, say NAME [RATE], files FOLDER, or ollama MODEL:TAG [VOICE]")
             }
         case "captions":
             guard ["burn", "file"].contains(rest) else { fail("line \(number): captions is burn or file") }
@@ -572,6 +583,81 @@ final class Renders {
 
 let lead = 0.5, gap = 0.35, tail = 0.8
 
+/// A speech model in the Ollama that is already running here. The tool never starts Ollama
+/// and never pulls a model: it asks the running server first, and stops when it cannot.
+enum Ollama {
+    static var checked = false
+
+    /// OLLAMA_HOST as the ollama command reads it, 127.0.0.1:11434 by default.
+    static var host: String {
+        var value = ProcessInfo.processInfo.environment["OLLAMA_HOST"] ?? ""
+        if value.isEmpty { value = "127.0.0.1:11434" }
+        if !value.contains("://") { value = "http://" + value }
+        if let url = URL(string: value), url.port == nil { value += ":11434" }
+        return value
+    }
+
+    static func request(_ path: String, body: [String: Any]? = nil) -> (status: Int, json: [String: Any])? {
+        guard let url = URL(string: host + path) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        }
+        var result: (Int, [String: Any])?
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            if let response = response as? HTTPURLResponse {
+                let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+                result = (response.statusCode, json)
+            }
+            done.signal()
+        }.resume()
+        done.wait()
+        return result
+    }
+
+    /// Stops with one sentence when Ollama is not running, or has not the model, the speech or the voice.
+    static func check(model: String, voice: String) {
+        if checked { return }
+        guard request("/api/version") != nil else {
+            fail("Ollama is not running at \(host); start it yourself, the tool does not.")
+        }
+        guard let shown = request("/api/show", body: ["model": model]), shown.status == 200 else {
+            fail("Ollama has no model \(model); the tool does not download it.")
+        }
+        let capabilities = shown.json["capabilities"] as? [String] ?? []
+        guard capabilities.contains("speech") else { fail("\(model) in Ollama is not a speech model.") }
+        let voices = shown.json["voices"] as? [String] ?? []
+        if !voice.isEmpty, !voices.isEmpty, !voices.contains(voice) {
+            fail("\(model) has no voice \(voice); it has \(voices.joined(separator: ", ")).")
+        }
+        checked = true
+    }
+
+    /// `ollama run MODEL [--voice VOICE] -- TEXT`, its WAV on standard output; `--` keeps a
+    /// line that starts with a dash from being read as a flag.
+    static func speak(_ text: String, model: String, voice: String, to file: URL) {
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        guard let output = try? FileHandle(forWritingTo: file) else { fail("cannot write \(file.path)") }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["ollama", "run", model] + (voice.isEmpty ? [] : ["--voice", voice]) + ["--", text]
+        process.standardOutput = output
+        let errors = Pipe()
+        process.standardError = errors
+        do { try process.run() } catch { fail("cannot run ollama: \(error)") }
+        let said = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        try? output.close()
+        let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+        guard process.terminationStatus == 0, size > 44 else {
+            let reason = String(decoding: said, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? "no sound came back"
+            fail("ollama could not speak a line: \(reason)")
+        }
+    }
+}
+
 final class Voice {
     let video: Video
     let folder: URL
@@ -618,6 +704,17 @@ final class Voice {
             }
             warn(String(format: "no recording %02d in %@; timed for reading instead", number, base.path))
             return nil
+        case "ollama":
+            let line = spoken(text)
+            let key = SHA256.hash(data: Data("ollama|\(video.voiceModel)|\(video.voiceName)|\(line)".utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+            let wav = folder.appendingPathComponent("\(key).wav")
+            if FileManager.default.fileExists(atPath: wav.path) { return wav }
+            Ollama.check(model: video.voiceModel, voice: video.voiceName)
+            let spokenFile = folder.appendingPathComponent("\(key).ollama.wav")
+            Ollama.speak(line, model: video.voiceModel, voice: video.voiceName, to: spokenFile)
+            convert(spokenFile, to: wav)
+            try? FileManager.default.removeItem(at: spokenFile)
+            return wav
         default:
             return nil
         }
@@ -1471,7 +1568,8 @@ let total = video.scenes.last.map { $0.start + $0.duration } ?? 0
 if !video.icon.isEmpty, video.icon != "none" { Renders.checkTracked(video.icon) }
 let chosenIcon = video.icon == "none" ? nil : video.icon.isEmpty ? iconPath : video.icon
 let painter = Painter(video, renders: renders, icon: chosenIcon.map(loadImage))
-let voiceLabel = video.voice == "say" ? "voice: \(video.voiceName)" : video.voice == "files" ? "voice: recorded" : "captions only"
+let voiceLabel = video.voice == "say" ? "voice: \(video.voiceName)" : video.voice == "files" ? "voice: recorded"
+    : video.voice == "ollama" ? "voice: \(video.voiceModel)\(video.voiceName.isEmpty ? "" : " " + video.voiceName)" : "captions only"
 let base = out.appendingPathComponent(video.name).path
 
 painter.storyboard(to: URL(fileURLWithPath: base + "-storyboard.png"), total: total, voiceLabel: voiceLabel)
