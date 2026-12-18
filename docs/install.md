@@ -47,7 +47,7 @@ gh attestation verify display16x-0.5.5-macos-arm64.dmg \
   --signer-workflow engrmnaveed/macdisplay-16x/.github/workflows/release.yml
 ```
 
-**The newest disk image, at an address that doesn't change:** [display16x-macos-arm64.dmg](https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg) always downloads the disk image of the release marked **Latest** on the releases page. If a fix to an older version is published after a newer one, the address goes on giving the newer one. The file is the same as that release's versioned disk image, byte for byte, which the release workflow makes sure of before it publishes. It has no `.sha256` file of its own, so to check your download, take the versioned files above.
+**The newest disk image, at an address that doesn't change:** [display16x-macos-arm64.dmg](https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg) always downloads the disk image of the release marked **Latest** on the releases page. If a fix to an older version is published after a newer one, the address goes on giving the newer one. The file is the same as that release's versioned disk image, byte for byte, which the release workflow makes sure of before it publishes. It has no `.sha256` file of its own, and the attestation is the versioned disk image's, so to check your download, take the versioned files above.
 
 Then install the app:
 

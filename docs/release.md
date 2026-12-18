@@ -107,7 +107,7 @@ After approval, Publish, on a Mac runner:
 - runs [scripts/check-signed-archive](../scripts/check-signed-archive), the same check the signing script ran, against GitHub's build, on the archive and then on the disk image (`--image`); when the image passes, [scripts/release-files](../scripts/release-files) copies it to `display16x-macos-arm64.dmg`, [its name without the version](#one-address-for-the-newest-disk-image),
 - unpacks the archive with `unzip` as Homebrew does, verifies the signature and the version, reads the signature back to make sure it is what the release says, and starts the app with `scripts/start-check.sh` for a few seconds,
 - compares the app with the published release just below it ([same signer](#same-signer-as-the-last-release)),
-- renders the cask with `scripts/render-cask` and the notes with `scripts/release-notes`, and attests build provenance for the archive and the disk image, under both its names, in one attestation,
+- renders the cask with `scripts/render-cask` and the notes with `scripts/release-notes`, and attests build provenance for the archive and the versioned disk image in one attestation (**What to attest** prints the two),
 - adds the cask and the image's copy to the draft, downloads the whole draft again, and goes on only if it holds exactly the files this run checked and made, byte for byte, with the two disk images one and the same file. Otherwise it stops and names the files,
 - publishes the draft, marked as the latest release unless a later version is published already. With immutable releases on, its assets and its tag cannot be changed afterwards; its title and notes can still be edited,
 - commits `Casks/display16x.rb` to the tap with the deploy key, unless a later version is published already, whose cask the tap keeps. The tap is shared with DiskUse16x, so when one of its commits lands at the same moment, the job starts again from the tap as it is, up to three times. If the push still fails, the job fails, and the cask is [committed by hand](#commit-the-cask-by-hand).
@@ -123,7 +123,7 @@ https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16
 - **When an older line is released after a newer one,** Publish does not mark it latest, and the address goes on serving the newer release.
 - **The copy is made in Publish,** on the runner, from the image that has just passed its check there. So it cannot come from an image that failed, nobody stages two files that could differ, and the owner's run, its questions and what goes to Apple stay as they are.
 - **It has no `.sha256` file.** Its digest is the versioned image's, whose file is beside it. A checksum fetched from an address that moves could belong to a newer release than the image fetched before it, and refuse a good download.
-- **The attestation names it.** The action keeps two names with one digest as two subjects (read in its source at the pinned version). GitHub's pages do not say whether `gh attestation verify` accepts a file under a name that was not attested, so the copy is attested under its own.
+- **The attestation is the versioned image's.** The copy is the same file, byte for byte, which Publish checks before it publishes, and it is not attested a second time: two names would share one digest, which the attestation action's README does not say it takes, and the step runs only after the tag is pushed.
 - **An ad hoc release has no disk image,** and so not this file either.
 
 ### Same signer as the last release
@@ -298,7 +298,7 @@ The disk image was tried the same day, before 0.5.5 was tagged, with `scripts/si
 Still to be seen:
 
 - with two certificates of the team, choosing between them with `security find-certificate` and `openssl`;
-- for the disk image, first in 0.5.5's own run: uploading it to the draft with the archive; in Publish, its check on a GitHub runner, whose macOS is older than the owner's (26.7.3 on 18 December 2026), `syspolicy_check` on the app on the mounted image among it; the attestation of the archive and the image under both its names, the copy joining the draft and the draft's comparison with `gh` and GitHub in place of made-up folders, and the published image; that the address without the version gives 0.5.5's image, and that `gh attestation verify` accepts the file it gives; and last, the owner opening the downloaded image from the release page, dragging the app to Applications and opening it with no **Open Anyway** step.
+- for the disk image, first in 0.5.5's own run: uploading it to the draft with the archive; in Publish, its check on a GitHub runner, whose macOS is older than the owner's (26.7.3 on 18 December 2026), `syspolicy_check` on the app on the mounted image among it; the attestation of the archive and the versioned image, from a list of two lines; the copy joining the draft and the draft's comparison with `gh` and GitHub in place of made-up folders, and the published image; that the address without the version gives 0.5.5's image, and that `gh attestation verify` accepts the versioned image; and last, the owner opening the downloaded image from the release page, dragging the app to Applications and opening it with no **Open Anyway** step.
 
 ## Signing material stays out
 

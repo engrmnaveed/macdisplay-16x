@@ -357,15 +357,16 @@ jobs:
           # The version's CHANGELOG.md section, then the text every release carries.
           scripts/release-notes "$version" "$SIGNING" "$CHANGED_FROM" > "$RUNNER_TEMP/release-notes.md"
 
-      # The archive, and for a Developer ID release the disk image under both its names, in one
-      # attestation. The action takes a file in shasum's format for more than one subject, and
-      # keeps two names with one digest apart.
+      # The archive, and for a Developer ID release the versioned disk image, in one attestation.
+      # The action takes a file in shasum's format for more than one subject. The image's copy
+      # under its name without the version is left out: it has the same digest, and nothing the
+      # action documents says that two subjects may share one.
       - name: What to attest
         run: |
           cd "$RELEASE_DIR"
           files=(display16x-*-macos-arm64.zip)
           if [[ -n "${IMAGE:-}" ]]; then
-            files+=("$(basename "$IMAGE")" "$LATEST_IMAGE")
+            files+=("$(basename "$IMAGE")")
           fi
           shasum -a 256 "${files[@]}" > "$RUNNER_TEMP/attest-subjects.sha256"
           cat "$RUNNER_TEMP/attest-subjects.sha256"
