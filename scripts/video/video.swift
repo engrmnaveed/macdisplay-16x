@@ -635,26 +635,72 @@ enum Ollama {
         checked = true
     }
 
-    /// `ollama run MODEL [--voice VOICE] -- TEXT`, its WAV on standard output; `--` keeps a
-    /// line that starts with a dash from being read as a flag.
-    static func speak(_ text: String, model: String, voice: String, to file: URL) {
+    /// How long one line may take. The longest line measured, 399 letters and 24 s of speech,
+    /// took under half a second with the model loaded; this leaves room for loading it.
+    static let limit: TimeInterval = 60
+
+    enum Outcome { case spoken, timedOut, failed(String) }
+
+    /// Speaks cue NUMBER into FILE. A line that runs out of time is stopped and tried once more;
+    /// a second time, or any other failure, stops the run with a sentence that names the line.
+    static func speak(_ text: String, number: Int, model: String, voice: String, to file: URL) {
+        let opening = text.split(separator: " ").prefix(6).joined(separator: " ")
+        for attempt in 1...2 {
+            switch once(text, model: model, voice: voice, to: file) {
+            case .spoken:
+                return
+            case .failed(let reason):
+                fail(String(format: "ollama could not speak line %02d (\u{201C}%@\u{2026}\u{201D}): %@", number, opening, reason))
+            case .timedOut where attempt == 1:
+                warn(String(format: "line %02d took over %d s in ollama; stopped it, trying once more", number, Int(limit)))
+            case .timedOut:
+                fail(String(format: "ollama took over %d s twice on line %02d (\u{201C}%@\u{2026}\u{201D}); stopped it, and kept nothing for that line.", Int(limit), number, opening))
+            }
+        }
+    }
+
+    /// `ollama run MODEL [--voice VOICE] -- TEXT < /dev/null`, its WAV on standard output; `--`
+    /// keeps a line that starts with a dash from being read as a flag. A run that outlasts
+    /// `limit` is stopped, and its file removed.
+    static func once(_ text: String, model: String, voice: String, to file: URL) -> Outcome {
+        let errorsFile = file.appendingPathExtension("err")
+        try? FileManager.default.removeItem(at: file)
         FileManager.default.createFile(atPath: file.path, contents: nil)
-        guard let output = try? FileHandle(forWritingTo: file) else { fail("cannot write \(file.path)") }
+        FileManager.default.createFile(atPath: errorsFile.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: errorsFile) }
+        guard let output = try? FileHandle(forWritingTo: file), let errors = try? FileHandle(forWritingTo: errorsFile) else {
+            fail("cannot write \(file.path)")
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = ["ollama", "run", model] + (voice.isEmpty ? [] : ["--voice", voice]) + ["--", text]
+        // ollama run reads standard input when it is not a terminal and waits for it to end:
+        // with an input left open, as a background job may have, it waits for ever.
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
-        let errors = Pipe()
         process.standardError = errors
+        let ended = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in ended.signal() }
         do { try process.run() } catch { fail("cannot run ollama: \(error)") }
-        let said = errors.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        if ended.wait(timeout: .now() + limit) == .timedOut {
+            process.terminate()
+            if ended.wait(timeout: .now() + 3) == .timedOut {
+                kill(process.processIdentifier, SIGKILL)
+                _ = ended.wait(timeout: .now() + 3)
+            }
+            try? output.close()
+            try? FileManager.default.removeItem(at: file)
+            return .timedOut
+        }
         try? output.close()
+        try? errors.close()
         let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
         guard process.terminationStatus == 0, size > 44 else {
-            let reason = String(decoding: said, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? "no sound came back"
-            fail("ollama could not speak a line: \(reason)")
+            try? FileManager.default.removeItem(at: file)
+            let said = (try? String(contentsOf: errorsFile, encoding: .utf8)) ?? ""
+            return .failed(said.split(separator: "\n").last.map(String.init) ?? "no sound came back")
         }
+        return .spoken
     }
 }
 
@@ -711,7 +757,7 @@ final class Voice {
             if FileManager.default.fileExists(atPath: wav.path) { return wav }
             Ollama.check(model: video.voiceModel, voice: video.voiceName)
             let spokenFile = folder.appendingPathComponent("\(key).ollama.wav")
-            Ollama.speak(line, model: video.voiceModel, voice: video.voiceName, to: spokenFile)
+            Ollama.speak(line, number: number, model: video.voiceModel, voice: video.voiceName, to: spokenFile)
             convert(spokenFile, to: wav)
             try? FileManager.default.removeItem(at: spokenFile)
             return wav
@@ -720,10 +766,17 @@ final class Voice {
         }
     }
 
+    /// Writes OUTPUT under a temporary name and moves it into place when it is complete, so a
+    /// stopped run never leaves half a clip where a kept one would be found.
     func convert(_ input: URL, to output: URL) {
-        guard run("afconvert", ["-f", "WAVE", "-d", "LEF32@48000", "-c", "1", input.path, output.path]) == 0 else {
+        let part = output.appendingPathExtension("part")
+        try? FileManager.default.removeItem(at: part)
+        guard run("afconvert", ["-f", "WAVE", "-d", "LEF32@48000", "-c", "1", input.path, part.path]) == 0 else {
+            try? FileManager.default.removeItem(at: part)
             fail("afconvert could not read \(input.path)")
         }
+        try? FileManager.default.removeItem(at: output)
+        do { try FileManager.default.moveItem(at: part, to: output) } catch { fail("cannot write \(output.path): \(error)") }
     }
 
     static func length(_ url: URL) -> Double {

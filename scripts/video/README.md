@@ -11,6 +11,7 @@ scripts/video/make-video docs/video/guide/guide.video --storyboard   # everythin
 scripts/video/make-video docs/video/guide/guide.video --from 58 --until 95   # part of it, for a quick look
 scripts/video/make-video docs/video/guide/guide.video --still 12,60    # single frames at full size, as PNGs
 scripts/video/make-video docs/video/guide/guide.video --fresh        # draw the app again first
+scripts/video/make-video docs/video/guide/guide.video --keep         # the video, then kept in final/
 ```
 
 After the interface changes (a new skin, a new control), run it with `--fresh`: the video is
@@ -31,6 +32,12 @@ Into `renders/video/NAME/`, which git ignores:
 | `NAME-script.txt` | The narration, numbered, with each scene's time: the text to read when recording a voice |
 | `NAME-still-SECONDS.png` | With `--still`: the frame at that time |
 | `voice/` | Each line of narration as spoken, kept so an unchanged line is not spoken again |
+
+`--keep` copies a finished video and everything made with it (captions, description, thumbnail,
+storyboard, script, and the spoken lines in `voice/`) into `renders/video/NAME/final/`, with a
+`SHA256SUMS`. A voice from a model gives a new take each time a line is spoken, so the kept cut's
+chapter times belong to its own `voice/`: to rebuild that cut, copy `final/voice/` back to
+`renders/video/NAME/voice/` first.
 
 The app's renders are kept in `renders/video/app/` (three pixels a point, nothing behind the
 surfaces) and drawn when missing or with `--fresh`. That takes about three minutes.
@@ -123,7 +130,9 @@ The macOS license allows its system voices only for personal, non-commercial use
 publishing them. Use `voice say` for drafts and timing only.
 
 `voice ollama MODEL:TAG [VOICE]` speaks each `say` line through a speech model in Ollama, as
-`ollama run MODEL [--voice VOICE] -- TEXT`, with the `pronounce` lines applied.
+`ollama run MODEL [--voice VOICE] -- TEXT < /dev/null`, with the `pronounce` lines applied. The
+empty input matters: `ollama run` reads its standard input when that is not a terminal, and
+waits for it to end, so a run started with an input that stays open waits for ever.
 
 - **Name the model by its exact tag**, as `ollama list` shows it, such as `phonon:31m-en`; never
   `latest` or a bare name. `ollama show MODEL` lists its voices under Voices; leave VOICE out for
@@ -136,6 +145,11 @@ publishing them. Use `voice say` for drafts and timing only.
   and stops with one sentence when Ollama is not running, has no such model, the model does not
   speak, or the voice is not one of its voices. Starting Ollama and pulling a model are the
   scene list author's steps.
+- **Each line has 60 seconds.** With the model loaded, the longest line measured (399 letters,
+  24 s of speech) took under half a second; the rest is room for Ollama to load the model. A line
+  that runs out of time is stopped and tried once more, with a warning; a second time, the run
+  stops with a sentence that names the line. A clip is written under a temporary name and moved
+  into `voice/` only when it is complete, so a stopped line leaves nothing there.
 - **The licence is the author's to check.** The tool does not judge a model's licence. Before a
   voice goes into a published video, read `ollama show MODEL --license` and the model's card, and
   make sure they allow publishing, as with the system voices above.

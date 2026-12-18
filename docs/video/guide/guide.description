@@ -14,3 +14,4 @@ Source code, releases and the user guide: https://github.com/engrmnaveed/macdisp
 16X Brains: https://16xbrains.com/
 
 Needs macOS 14 or later on a Mac with Apple silicon. MIT License. Every picture of the app in this video is drawn by the app itself, from sample monitors.
+The narration is a synthetic voice: the speech model phonon:31m-en (Apache License 2.0), run on a Mac with Ollama.
