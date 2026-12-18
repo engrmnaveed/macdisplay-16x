@@ -2,12 +2,14 @@
 # Makes a video of the app from a scene list. Every picture of the app is drawn by the render
 # harness from made-up monitors; nothing is recorded from a screen and no display is touched.
 #
-#   scripts/video/make-video SCENES [--fresh] [--keep] [--storyboard] [--still S,S] [--from S] [--until S]
+#   scripts/video/make-video SCENES [--fresh] [--keep] [--draft] [--storyboard] [--still S,S] [--from S] [--until S]
 #
 #   SCENES         a scene list, such as docs/video/guide/guide.video (format: scripts/video/README.md)
 #   --fresh        draw the app again first; needed after the interface changes
 #   --keep         after the whole video, copy it and all made with it, the spoken lines too,
 #                  into renders/video/NAME/final/ with SHA256SUMS: the cut that was approved
+#   --draft        as --storyboard, with nothing spoken: lines without a kept take are timed by
+#                  their length and marked NEW in the script and the storyboard
 #   --storyboard   write the storyboard, script, captions, description and thumbnail, not the video
 #   --from S       start the video at S seconds, for a quick look
 #   --until S      stop the video after S seconds
@@ -35,6 +37,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --fresh) fresh=1 ;;
         --keep) keep=1 ;;
+        --draft) args+=(--draft) ;;
         --storyboard) args+=(--storyboard) ;;
         --from) args+=(--from "$2"); shift ;;
         --until) args+=(--until "$2"); shift ;;
@@ -44,7 +47,7 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 command -v ffmpeg >/dev/null || fail "ffmpeg is missing"
-[[ $keep -eq 0 || ${#args} -eq 0 ]] || fail "--keep keeps a whole video; leave out --storyboard, --still, --from and --until"
+[[ $keep -eq 0 || ${#args} -eq 0 ]] || fail "--keep keeps a whole video; leave out --draft, --storyboard, --still, --from and --until"
 
 name="${scenes:t:r}"
 app="$PWD/renders/video/app"

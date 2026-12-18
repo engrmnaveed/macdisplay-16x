@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1580" viewBox="0 0 980 790">
+  <!-- What HiDPI does, with the sizes measured on a Lenovo P32p-20 (docs/feasibility.md, 22
+       November 2026: 3200 × 1800 HiDPI, 6400 × 3600 backing, a 3840 × 2160 panel). -->
+  <style>
+    .box { fill: #16253A; stroke: #2A3B55; stroke-width: 3; }
+    .lit { fill: #16253A; stroke: #4DF2CF; stroke-width: 4; }
+    .small { font-family: system-ui, -apple-system; font-weight: 600; font-size: 32px; fill: #A9B6C8; }
+    .size { font-family: system-ui, -apple-system; font-weight: 700; font-size: 54px; fill: #F4F7FB; text-anchor: end; }
+    .flow { stroke: #4DF2CF; stroke-width: 4; fill: none; marker-end: url(#head); }
+  </style>
+  <defs>
+    <marker id="head" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="16" refY="11" orient="auto">
+      <path d="M0,0 L22,11 L0,22 Z" fill="#4DF2CF"/>
+    </marker>
+  </defs>
+  <rect class="box" x="30" y="70" width="920" height="160" rx="28"/>
+  <text class="small" x="75" y="162">You pick</text>
+  <text class="size" x="905" y="169">3200 × 1800</text>
+  <path class="flow" d="M490,232 V304"/>
+  <rect class="lit" x="30" y="312" width="920" height="160" rx="28"/>
+  <text class="small" x="75" y="404">macOS draws</text>
+  <text class="size" x="905" y="411">6400 × 3600</text>
+  <path class="flow" d="M490,474 V546"/>
+  <rect class="box" x="30" y="554" width="920" height="160" rx="28"/>
+  <text class="small" x="75" y="646">The panel shows</text>
+  <text class="size" x="905" y="653">3840 × 2160</text>
+</svg>

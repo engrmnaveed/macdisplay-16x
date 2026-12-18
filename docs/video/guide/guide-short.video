@@ -9,7 +9,8 @@ brand Display 16X
 # printed that day. The description says the narration is a synthetic voice.
 voice ollama phonon:31m-en
 captions file
-thumbnail panel-home 22 285 340 280 | Your monitor's brightness, *in the menu bar*
+thumbnail-background docs/video/guide/pictures/guide-short-thumbnail.svg
+thumbnail size-steps-084 22 22 340 98 at 60 740 960
 pronounce display16x = display sixteen X
 pronounce 16X = sixteen X
 pronounce DDC/CI = D D C, C I
@@ -20,10 +21,23 @@ pronounce macOS = mac O S
 pronounce 15 seconds = fifteen seconds
 pronounce GitHub = git hub
 
-show panel-home
-focus 22 285 340 280
-head Your monitor's brightness, *in the menu bar*
-say Your external monitor's real brightness, right in your Mac's menu bar.
+show docs/video/guide/pictures/text-too-big.svg docs/video/guide/pictures/text-too-small.svg
+head Text too big? *Too small?*
+say Is the text on your external monitor too big, or too small?
+
+show docs/video/guide/pictures/size-missing.svg
+head The size you want *is missing*
+say macOS suggests a few sizes. The one you want may not be among them, or it looks soft.
+
+play size-steps 22
+focus 18 18 348 106
+head Every size, *on one strip*
+say Pick any text size the monitor can show, even the HiDPI sizes macOS hides.
+
+show panel-keep-revert
+focus 22 60 340 280
+head With *an undo*
+say If you don't keep it, it goes back by itself.
 
 play brightness-drag 16
 focus 22 285 340 280
@@ -34,12 +48,6 @@ play brightness-keys 3
 focus 0 -30 328 156
 head Your keys *work on it*
 say Your Mac's brightness and volume keys reach the monitor under the pointer.
-
-show panel-home panel-keep-revert
-focus 22 60 340 300
-head Every text size, *with an undo*
-say Pick any text size the monitor can show, even the HiDPI sizes macOS hides.
-say If you don't keep it, it goes back by itself.
 
 title Display *16X* | Free and open source, for Macs with Apple silicon.
 code brew install --cask engrmnaveed/tap/display16x

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1580" viewBox="0 0 980 790">
+  <!-- An illustration, not a picture of macOS or the app: the same note on the same monitor,
+       with the text too small to read. Drawn for the guide video and its short. -->
+  <style>
+    .edge { fill: #0F1B2B; stroke: #3A4E6C; stroke-width: 6; }
+    .lit { fill: #0F1B2B; stroke: #4DF2CF; stroke-width: 6; }
+    .stand { fill: #3A4E6C; }
+    .page { fill: #F4F7FB; }
+    .words { font-family: system-ui, -apple-system; font-weight: 500; font-size: 12px; fill: #16253A; }
+    .label { font-family: system-ui, -apple-system; font-weight: 700; font-size: 40px; fill: #A9B6C8; text-anchor: middle; }
+  </style>
+  <clipPath id="page"><rect x="80" y="70" width="820" height="440" rx="10"/></clipPath>
+  <rect class="edge" x="50" y="40" width="880" height="500" rx="26"/>
+  <path class="stand" d="M430,543 h120 l14,70 h-148 Z"/>
+  <rect class="stand" x="360" y="610" width="260" height="14" rx="7"/>
+  <g clip-path="url(#page)">
+    <rect class="page" x="80" y="70" width="820" height="440"/>
+    <text class="words" transform="translate(104 84)">
+      <tspan x="0" dy="16">Lunch with the design team on Friday at one. Please bring the printed plans and the two color samples, and tell Sam if you</tspan>
+      <tspan x="0" dy="16">will be late. The room is on the second floor, next to the stairs. After lunch we walk over to the new office and look at the</tspan>
+      <tspan x="0" dy="16">light in the big meeting room.</tspan>
+      <tspan x="0" dy="16">&#160;</tspan>
+      <tspan x="0" dy="16">The plans for the second floor changed on Monday. The kitchen moves to the north side, the small rooms stay where they are,</tspan>
+      <tspan x="0" dy="16">and the desks by the window turn to face the garden. Nothing changes for the workshop. The new numbers are in the shared</tspan>
+      <tspan x="0" dy="16">folder, on the first page.</tspan>
+      <tspan x="0" dy="16">&#160;</tspan>
+      <tspan x="0" dy="16">Three things are still open: who orders the lamps, when the old desks leave, and whether the door to the stairs stays open</tspan>
+      <tspan x="0" dy="16">during the day. If you know the answer to one of them, write it under the list in the folder, with your name and the date, so</tspan>
+      <tspan x="0" dy="16">nobody has to ask twice.</tspan>
+      <tspan x="0" dy="16">&#160;</tspan>
+      <tspan x="0" dy="16">The move itself is on the last weekend of the month. Pack your own desk by Thursday evening, put your name on every box, and</tspan>
+      <tspan x="0" dy="16">leave the screens and the cables to the movers. They start at eight on Saturday. On Monday the coffee is on us, and there is</tspan>
+      <tspan x="0" dy="16">a short walk through the building at ten.</tspan>
+      <tspan x="0" dy="16">&#160;</tspan>
+      <tspan x="0" dy="16">Lunch with the design team on Friday at one. Please bring the printed plans and the two color samples, and tell Sam if you</tspan>
+      <tspan x="0" dy="16">will be late. The room is on the second floor, next to the stairs. After lunch we walk over to the new office and look at the</tspan>
+      <tspan x="0" dy="16">light in the big meeting room.</tspan>
+      <tspan x="0" dy="16">&#160;</tspan>
+      <tspan x="0" dy="16">The plans for the second floor changed on Monday. The kitchen moves to the north side, the small rooms stay where they are,</tspan>
+      <tspan x="0" dy="16">and the desks by the window turn to face the garden. Nothing changes for the workshop. The new numbers are in the shared</tspan>
+      <tspan x="0" dy="16">folder, on the first page.</tspan>
+      <tspan x="0" dy="16">&#160;</tspan>
+    </text>
+  </g>
+  <text class="label" x="490" y="712">Too small</text>
+</svg>

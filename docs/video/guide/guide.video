@@ -1,7 +1,8 @@
 # Display 16X: the guide video. 16:9, at most five minutes.
 # Make it:  scripts/video/make-video docs/video/guide/guide.video
 # The format is in scripts/video/README.md. Pictures are renders of the app by id;
-# rectangles are in points of the render. Every fact here is from README.md and docs/guide/.
+# rectangles are in points of the render. Every fact here is from README.md, docs/guide/ and
+# docs/feasibility.md. The drawings in pictures/ are illustrations, and look like it.
 
 size 1920x1080
 look dark
@@ -11,7 +12,8 @@ brand Display 16X
 # printed that day. The description says the narration is a synthetic voice.
 voice ollama phonon:31m-en
 captions file
-thumbnail panel-home | Your monitors, *in the menu bar*
+thumbnail-background docs/video/guide/pictures/guide-thumbnail.svg
+thumbnail size-steps-084 22 22 340 98 at 50 350 1180
 pronounce display16x = display sixteen X
 pronounce 16X = sixteen X
 pronounce DDC/CI = D D C, C I
@@ -22,37 +24,72 @@ pronounce macOS = mac O S
 pronounce 15 seconds = fifteen seconds
 pronounce GitHub = git hub
 
-chapter Display 16X
-title Display *16X* | Your external monitors, controlled from the menu bar.
-say Display 16X puts your external monitors in your Mac's menu bar.
-say It's free and open source, made by 16X Brains.
+chapter Text too big, or too small
+title Display *16X* | Every text size your external monitor can show. Free and open source.
+say There are good display tools for the Mac, and most of them cost money. Display 16X is free and open source.
+
+show docs/video/guide/pictures/text-too-big.svg docs/video/guide/pictures/text-too-small.svg
+head Too big, or *too small*
+say Connect a high-resolution monitor to a Mac, and the text is often too big, or too small.
+
+show docs/video/guide/pictures/size-missing.svg
+head The size you want *is missing*
+say macOS suggests a few sizes. The one you want may not be among them, or it looks soft.
+
+play size-steps 17
+focus 18 18 348 106
+head Every size, *on one strip*
+say Display 16X shows every size your monitor can do. Point at one to see it, and click to use it.
 
 show panel-home
-head One card for *each display*
-say Click its icon in the menu bar to open the panel.
-say Your scenes sit along the top, then one card for each display, with Arrange and Settings at the bottom.
+focus 22 60 340 225
+head The sharp ones macOS *leaves off its list*
+say The row of letters is text size. Larger text on the left, more space on the right, including the HiDPI sizes macOS hides.
+
+show docs/video/guide/pictures/hidpi.svg
+head HiDPI keeps it *sharp*
+line Measured on a Lenovo P32p-20.
+say HiDPI is what keeps text sharp. macOS draws everything at twice the size, then fits it to the panel.
+
+card
+kicker Measured on an LG SDQHD
+head Four sharp sizes *left off the list*
+line 1512 × 1344  ·  1800 × 1600  ·  2160 × 1920  ·  2304 × 2048
+line Not in the list macOS gives apps. All four are on the strip in Display 16X.
+say On our LG monitor, the list macOS gives apps leaves out four of those sharp sizes. Display 16X shows all four.
+
+show panel-keep-revert
+focus 22 60 340 280
+head Keep it, or it *goes back*
+say Pick a size, and the app asks: Keep, or Revert. If you don't answer, it goes back by itself after 15 seconds.
 
 chapter Install
 card
-head Install with *Homebrew*
+head Homebrew, or *the disk image*
 code brew install --cask engrmnaveed/tap/display16x
+line Or download the disk image and drag Display 16X to Applications.
 line For Macs with Apple silicon, macOS 14 or later.
-note To confirm against 0.5.4
-say Install it with Homebrew. The command is in the description.
+note To confirm against 0.5.5
+say Install it with Homebrew, or open the disk image and drag Display 16X to Applications. Both are in the description.
 say It needs a Mac with Apple silicon and macOS 14 or later.
 
 show menu-bar-normal
 focus 71 -28 200 80
 head It lives in the *menu bar*
-note To confirm against 0.5.4
+note To confirm against 0.5.5
 say Open Display 16X from Applications. It opens like any other app, and its icon appears in the menu bar.
 
 show panel-first-run
 focus 22 25 340 215
 head One permission, *once*
-note To confirm against 0.5.4
+note To confirm against 0.5.5
 say The first time, the panel asks for one permission, Accessibility, so your keyboard's brightness and volume keys can reach your monitors.
 say Click Open Accessibility Settings and switch on Display 16X. You do this once.
+
+show panel-home
+head One card for *each display*
+say Click its icon in the menu bar to open the panel.
+say Your scenes sit along the top, then one card for each display, with Arrange and Settings at the bottom.
 
 chapter Brightness and volume
 play brightness-drag 16
@@ -61,22 +98,10 @@ head The monitor's *own* brightness
 say Drag a bar to change the monitor's own backlight, the one its buttons control. The app talks to the monitor over DDC/CI.
 say The percentage sits inside the bar, and the bubble above estimates how bright that is, in nits.
 
-show detail-full
-focus 22 360 340 150
-head Read back, *not guessed*
-say After a drag, the app reads the value back from the monitor, and sends it again if the monitor missed it. The display's page says what it read.
-
 show panel-home panel-muted
 focus 22 420 340 140
 head Volume and *mute*
 say Volume and mute work the same way, on monitors that accept them.
-say Need it darker than the monitor goes? Software dimming, in Settings, takes it lower.
-
-show panel-kept-value panel-volume-ignored
-focus 22 20 340 330
-head When a monitor *says no*
-say Some monitors ignore a control. If one keeps its old value, you get a calm note.
-say The second time, the control steps aside, and the card says why.
 
 chapter Keys
 play brightness-keys 3
@@ -84,16 +109,6 @@ focus -30 -90 388 276
 head Your keys reach *the monitor*
 say Your Mac's brightness and volume keys now reach the monitor under the pointer, and a small indicator shows the level.
 say Hold Shift and Option for finer steps.
-
-chapter Text size
-show panel-home
-focus 22 395 340 90
-head Every text size *it can show*
-say The row of letters is text size. Larger text on the left, more space on the right, including the HiDPI sizes macOS hides.
-
-show panel-keep-revert window-keep-mode
-head Keep it, or it *goes back*
-say Pick a size, and the app asks: Keep, or Revert. If you don't answer, it goes back by itself after 15 seconds.
 
 chapter A display's page
 show detail-full
@@ -128,17 +143,30 @@ chapter HDR, color and more sizes
 show detail-color-on
 focus 15 885 354 420
 head HDR and *color*
+line Off until you switch it on, in Settings → Advanced.
 say Switch HDR on and off, choose color profiles with a fallback and one for HDR, and keep Night Shift out of HDR.
 
 show detail-scaling-waiting
 focus 15 885 354 300
 head More *sizes*
+line Off until you switch it on, in Settings → Advanced.
 say More sizes adds sizes macOS doesn't offer, screens that exist only in the Mac, and HiDPI for a panel that has none.
 
 show window-preview-install
 head Every byte, *before it writes*
 say It shows every byte before it writes, and writes only with your administrator password.
-say Both stay off until you switch them on, in Settings, Advanced.
+
+show detail-scaling-installed
+focus 15 880 354 300
+head And *a way back*
+line The main display needs its cable replugged, or a logout.
+say The display goes dark for a few seconds, then the page shows which sizes macOS took. Remove takes them out again.
+
+card
+head Not yet *proven on a monitor*
+line HDR, color profiles and added sizes: macOS's side was proven on an LG SDQHD with test programs.
+line The app's own part has only been unit-tested.
+say One thing to know: for HDR, color and more sizes, the app's own part has only been unit-tested, not yet proven on a monitor.
 
 chapter Skins
 show skin-studio-panel skin-system-panel skin-graphite-panel skin-ember-panel skin-orchid-panel skin-moss-panel
@@ -154,7 +182,7 @@ code display16x step volume -1 --tag 2
 code display16x set resolution 2560x1440 --tag 1 --try
 code display16x preset apply Desk
 say Everything in the panel also works from Terminal, with the display16x command.
-say And display16x probe gives a read-only report of what each monitor answers.
+hold 10.5
 
 chapter Safe by design
 card
