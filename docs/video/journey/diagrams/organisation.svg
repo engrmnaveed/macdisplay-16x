@@ -70,7 +70,7 @@
   <rect x="1416" y="550" width="150" height="150" rx="16" fill="#16253A" stroke="#3A4E6C" stroke-width="2" stroke-dasharray="8 6"/>
   <text x="1491" y="603" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">Bug fixes</text>
   <text x="1491" y="631" text-anchor="middle" font-family="Avenir Next Demi Bold" font-size="22" fill="#EAF1F8">2 sessions</text>
-  <text x="1491" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">since 27 Nov</text>
+  <text x="1491" y="677" text-anchor="middle" font-family="Avenir Next Medium" font-size="18" fill="#8FA3BC">for releases</text>
 
   <text x="843" y="756" text-anchor="middle" font-family="Avenir Next Medium" font-size="24" fill="#8FA3BC">each milestone: its own session · its own branch · its own worktree</text>
 

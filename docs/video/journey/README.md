@@ -27,6 +27,7 @@ The diagrams take the whole frame: 1920 × 1080 points at two pixels a point (`w
 
 ## Decided by the owner, 18 December 2026
 
+- **After the approved cut, two changes:** the voice says "16X" for the studio and "MacDisplay" for the app, with the full names only now and then (the README quote and the end card); and the video tells the journey as a story and case study, with no exact dates on screen or in the voice. The dated timeline became a journey map (`diagrams/journey-map.svg`).
 - **Story:** "Agents do the typing. We own the decisions." How the work was run and kept honest, with the faults the record states plainly.
 - **Words:** first captions only; then, after the first cut, the owner asked for a voice. macOS's own voices may not be published (its licence, section F), so the narration is `phonon:31m-en` through Ollama, downloaded with the owner's yes. The captions moved from the picture to the `.srt`. No music.
 - **The maintainer** is not named or shown, and is called "the maintainer at 16X Brains", as the README says it.

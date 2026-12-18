@@ -2,11 +2,12 @@
 # Make it:  scripts/video/make-video docs/video/journey/journey.video
 # The "say" lines are spoken by phonon:31m-en in the Ollama running on this Mac; start Ollama first.
 # The format is in scripts/video/README.md. Pictures of the app are renders by id; the diagrams are drawn, in
-# diagrams/, full frame. Every fact here has a line in sources.md: "claims" names it. The approved storyboard of
-# 18 December 2026, converted from its first draft by the guide video's session.
+# diagrams/, full frame. Every fact here has a line in sources.md: "claims" names it.
 # Decided by the owner on 18 December 2026: narrated by phonon:31m-en (Apache 2.0) through Ollama, captions in the
 # .srt for YouTube rather than on the picture, no music; the maintainer is not named or shown; the studio is
-# credited by name and web address; the repository's address is in the description only.
+# credited by name and web address; the repository's address is in the description only. Then, after the approved
+# cut: the voice says "16X" for the studio and "MacDisplay" for the app, with the full names only now and then, and
+# the video tells a story, a case study, with no exact dates on screen or in the voice.
 
 size 1920x1080
 look dark
@@ -28,16 +29,11 @@ thumbnail panel-home 22 22 340 572 at 780 41 380
 # How the voice says what is written; the captions keep the written words.
 pronounce 16xbrains.com = sixteen X brains dot com
 pronounce 16X = sixteen X
+pronounce MacDisplay = Mac Display
 pronounce 0.003% = zero point zero zero three percent
-pronounce 0.2.0 = zero point two point zero
-pronounce 0.4.0 = zero point four point zero
-pronounce 0.5.3 = zero point five point three
-pronounce 0.5.4 = zero point five point four
-pronounce version 0.4 = version zero point four
 pronounce macOS = mac O S
 pronounce MIT = M I T
 pronounce CI = C I
-pronounce README = read me
 pronounce worktree = work tree
 
 chapter Display 16X
@@ -48,10 +44,10 @@ say Software is getting cheap to write and expensive to trust.
 
 title How we built Display *16X*
 kicker 16X Brains
-say This is how 16X Brains built Display 16X.
+say This is how 16X built MacDisplay.
 
 row panel-home
-say Display 16X is a free, open source menu bar app for the external monitors on a Mac.
+say It is a free, open source menu bar app for the external monitors on a Mac.
 # claims: product, app-pictures
 
 row detail-full indicator-brightness arrange
@@ -87,7 +83,7 @@ say Each milestone is built in its own session, on its own branch, in its own wo
 # claims: milestones, milestone-names, bug-sessions
 
 show docs/video/journey/diagrams/domain-log.svg
-say What the work learns travels upward in a domain log: 70 dated entries on how monitors and macOS actually behave.
+say What the work learns travels upward in a domain log: 70 entries on how monitors and macOS actually behave.
 # claims: domain-log, domain-log-count, domain-log-titles
 
 show docs/video/journey/diagrams/organisation.svg
@@ -120,7 +116,7 @@ say The menu, the keys and the command line all build a command for one command 
 
 card
 head Written from Apple's documentation, public feature descriptions and openly licensed projects, which are credited.
-say It is written from Apple's documentation, public feature descriptions and openly licensed projects, which are credited.
+say MacDisplay is written from Apple's documentation, public feature descriptions and openly licensed projects, which are credited.
 # claims: independent
 
 chapter Checked on real monitors
@@ -129,13 +125,13 @@ head Checked on *real monitors*, with the maintainer at the desk.
 say Checked on real monitors, with the maintainer at the desk.
 # claims: owner-checks
 
-quote docs/feasibility.md | 23 November 2026 · v0.1 Core build · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+quote docs/feasibility.md | v0.1 Core build · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
 say Every hardware check records the Mac, the macOS build, the monitor and the connection.
 # claims: hw-record
 
 row arrange
-say On 23 November, 14 layout checks ran with the maintainer at the desk. The layout was recorded first, and matched the record after every one.
-# claims: owner-checks, app-pictures
+say In one sitting of under an hour, 14 layout checks ran with the maintainer at the desk. The layout was recorded first, and matched the record after every one.
+# claims: owner-checks, owner-checks-sitting, app-pictures
 
 row arrange-mirrored
 say They found two bugs, both fixed on the milestone's branch.
@@ -146,47 +142,47 @@ card
 head When something went wrong, *the record says so.*
 say When something went wrong, the record says so.
 
-fault 24 November | A crash at start
-say The first build of version 0.4 crashed a second after it started. Every check had passed, because none of them started the app.
+fault Caught before a release | A crash at start
+say A new build crashed a second after it started. Every check had passed, because none of them started the app.
 # claims: crash, crash-why
 
-fault 24 November | What it left
-say It was fixed within minutes, before 0.4.0 was tagged. Now every build is started before it ships.
+fault What it left | Every build starts before it ships
+say It was fixed within minutes, before the release was tagged. Now every build is started before it ships.
 # claims: crash-fixed, crash-rule
 
-fault 26 November | Homebrew never had it
+fault Found by the maintainer | Homebrew never had it
 say Homebrew had never received the app. Four releases had passed with only a warning.
-# claims: tap
+# claims: tap, tap-found
 
-fault 26 November | What it left
+fault What it left | Finished means it installs on a clean Mac
 say The rule now: a release is finished when the guide's install command works on a clean Mac. Every release run ends by checking exactly that.
 # claims: tap-rule, tap-check
 
-fault 30 November | A stalled test run
+fault Found on CI | A stalled test run
 say A test run stalled for ten minutes, with 17 tests unfinished. One cause was proven, by a test that forces it.
 # claims: stall, stall-proven
 
-fault 30 November | What it left
+fault What it left | A stalled run says where it is stuck
 say For the other 16, the fix says plainly: not explained. A stalled run now reports where it is stuck.
 # claims: stall-open, stall-report
 
-chapter Releases
-show docs/video/journey/diagrams/timeline.svg
-say First commit on 22 November 2026. Seven releases followed, from 0.2.0 on 23 November to 0.5.3 on 30 November.
-# claims: first-commit, releases, v01-done, crash, tap, stall, stall-fix-date, signing-date
+chapter The journey
+show docs/video/journey/diagrams/journey-map.svg
+say MacDisplay's first release was tagged less than a day after its first commit, and there were seven releases within eight days, each milestone in its own session.
+# claims: first-release-day, seven-in-eight, milestones, milestone-names, crash, tap, stall
 
 number
 figure 265 | commits
 figure 34 | pull requests
 figure 594 | tests
-kicker As of 17 December 2026
-say As of 17 December 2026: 265 commits, 34 pull requests and 594 tests. Every pull request runs the tests on CI.
+kicker Behind it
+say Behind it: 265 commits, 34 pull requests and 594 tests, and every pull request runs the tests on CI.
 # claims: commits, prs, tests, ci
 
 card
-head 0.5.4, the first release to be signed with a Developer ID and notarized by Apple.
+head Releases signed with a Developer ID and *notarized by Apple.*
 kicker Next
-say Next: 0.5.4, the first release to be signed with a Developer ID and notarized by Apple.
+say Next: releases signed with a Developer ID and notarized by Apple.
 # claims: next
 
 end Agents do the typing. We own the decisions. | 16X Brains | 16xbrains.com | Display 16X is free and open source, on GitHub.

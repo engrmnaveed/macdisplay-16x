@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 -90 1920 1080">
-  <!-- The domain log carries findings upward. Claims (sources.md): domain-log, domain-log-count, domain-log-titles.
+  <!-- The domain log carries findings upward. Claims (sources.md): domain-log, domain-log-count, domain-log-titles. Each entry carries its subject, not its date.
        Full frame, 1920 × 1080 points at two pixels a point, on the video's own background. Drawn so that sips previews it as the video tool draws it: attributes only, fonts by full name. The view starts 90 points above the drawing, so the drawing sits in the middle of the frame: the captions are in the .srt, not on the picture. -->
 
   <!-- Upward -->
@@ -15,24 +15,24 @@
   <!-- The log -->
   <rect x="560" y="80" width="1240" height="740" rx="24" fill="#16253A" stroke="#2A3B55" stroke-width="2"/>
   <text x="610" y="142" font-family="Avenir Next Medium" font-size="24" fill="#8FA3BC">docs/domain-log.md</text>
-  <text x="1750" y="144" text-anchor="end" font-family="Avenir Next Demi Bold" font-size="30" fill="#4DF2CF">70 dated entries</text>
+  <text x="1750" y="144" text-anchor="end" font-family="Avenir Next Demi Bold" font-size="30" fill="#4DF2CF">70 entries</text>
   <path d="M610,172 H1750" stroke="#2A3B55" stroke-width="2"/>
 
-  <text x="610" y="224" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">29 November 2026</text>
+  <text x="610" y="224" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">macOS</text>
   <text x="610" y="266" font-family="Avenir Next Medium" font-size="31" fill="#EAF1F8">macOS replaces a display's DDC service across sleep,</text>
   <text x="610" y="305" font-family="Avenir Next Medium" font-size="31" fill="#EAF1F8">and the display keeps its place</text>
   <path d="M610,338 H1750" stroke="#2A3B55" stroke-width="2"/>
 
-  <text x="610" y="388" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">26 November 2026</text>
+  <text x="610" y="388" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">Releases</text>
   <text x="610" y="430" font-family="Avenir Next Medium" font-size="31" fill="#EAF1F8">Homebrew never had Display 16X:</text>
   <text x="610" y="469" font-family="Avenir Next Medium" font-size="31" fill="#EAF1F8">four releases passed without reaching the tap</text>
   <path d="M610,502 H1750" stroke="#2A3B55" stroke-width="2"/>
 
-  <text x="610" y="552" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">23 November 2026</text>
+  <text x="610" y="552" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">Monitors</text>
   <text x="610" y="594" font-family="Avenir Next Medium" font-size="31" fill="#EAF1F8">No reply is not the same as no control</text>
   <path d="M610,627 H1750" stroke="#2A3B55" stroke-width="2"/>
 
-  <text x="610" y="677" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">23 November 2026</text>
+  <text x="610" y="677" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">Monitors</text>
   <text x="610" y="719" font-family="Avenir Next Medium" font-size="31" fill="#EAF1F8">A monitor can report a control it does not have</text>
 
   <text x="610" y="786" font-family="Avenir Next Medium" font-size="22" fill="#8FA3BC">… and 66 more</text>
