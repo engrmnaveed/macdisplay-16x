@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
-  <!-- The YouTube thumbnail, 1280 × 720. The app's panel (surfaces/panel-home, dark, from scripts/render-surfaces.sh) is cropped to the panel (680 × 1144 at 44, 44), scaled to 380 wide and laid over the right side at x 780, y 41:
-       macOS's SVG renderer (sips) draws no <image>, so the picture is added after rasterising. The words paraphrase the studio's line "Agents do the typing. We own the decisions." -->
+  <!-- The YouTube thumbnail's background, 1280 × 720, approved by the owner on 18 December 2026. The video tool lays the app's panel over it:
+       journey.video says "thumbnail panel-home 22 22 340 572 at 780 41 380", the panel's own rectangle placed at x 780, y 41, 380 wide.
+       The words shorten the studio's line "Agents do the typing. We own the decisions." -->
   <rect width="1280" height="720" fill="#0E1726"/>
   <circle cx="970" cy="364" r="360" fill="#14304A"/>
   <circle cx="970" cy="364" r="250" fill="#173A55"/>
