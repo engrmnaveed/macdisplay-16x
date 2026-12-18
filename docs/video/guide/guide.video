@@ -68,14 +68,12 @@ head Homebrew, or *the disk image*
 code brew install --cask engrmnaveed/tap/display16x
 line Or download the disk image, open it and drag Display 16X to Applications.
 line For Macs with Apple silicon, macOS 14 or later.
-note To confirm against 0.5.5
 say Install it with Homebrew, or open the disk image and drag Display 16X to Applications. Both are in the description.
 say It needs a Mac with Apple silicon and macOS 14 or later.
 
 show menu-bar-normal
 focus 71 -28 200 80
 head It lives in the *menu bar*
-note To confirm against 0.5.5
 say Open Display 16X from Applications. It opens like any other app, and its icon appears in the menu bar.
 
 show panel-first-run
