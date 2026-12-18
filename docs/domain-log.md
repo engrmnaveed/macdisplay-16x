@@ -6,6 +6,13 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · 0.5.4 released, signed with the Developer ID and notarized
+
+- **The first signed release went through as designed, with one approval.** GitHub built 0.5.4 ad hoc and kept the build. On the owner's Mac, `scripts/sign-release release 0.5.4` downloaded that build, which matched its checksum, signed it, had Apple notarize it, stapled the ticket, answered yes to everything on the archive as users get it, Gatekeeper's answer and "same build as GitHub's" included, and staged it on a draft release. Publish, once the owner approved it, checked it again on GitHub's side and published it; the tap's cask is 0.5.4, and installing it from the tap, on a runner that never had Display 16X, passed.
+- **So these have now run and worked:** finding the tag's Release run, the download, the draft release, the upload, and Publish's Developer ID steps.
+- **Links in release notes must be full links.** A link in the changelog is relative to the repository; carried into the release notes as it was, it led to a missing page on the release page. The published notes were corrected by hand on the owner's word, the notes now turn such links into full links at the release's tag, and CI checks them. The download question also showed a wrong size, 1 MB for about 6 MB; only the number shown was wrong.
+- **Still open:** choosing between two certificates of the team, and what macOS and Homebrew show when 0.5.4 is installed over an earlier copy.
+
 ## 18 December 2026 · Display 16X notarized and stapled
 
 - **The second run of `scripts/sign-release notarize`**, on the owner's Mac with the fix, ran to the end on a local build of 0.5.3. Apple accepted the app, the ticket was stapled, and the archive made again from the stapled app answered yes to everything as users get it: the Developer ID signature, the hardened runtime, the secure timestamp, the ticket, Gatekeeper's answer, and the same build as the unsigned one apart from its signatures. The files the run left show that notarytool's answer gave the submission's id and that Apple's log was fetched; nobody read the log.

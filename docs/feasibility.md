@@ -1160,7 +1160,7 @@ What its lines show:
   - It is the same build as the unsigned one apart from the signatures, so stapling added no file but those the comparison leaves out.
 - Nothing was uploaded to GitHub.
 
-What its files show, checked by the planning session by name and size only: its work folder holds a `notary-answer.json` and a `notary-log.json`, and neither is empty. The script writes the log only after it has read a submission id, in the form of a UUID, from the answer's `id` key, and nothing but `notarytool log` with the keychain profile writes that file. So notarytool's JSON answer carried an `id` that the script read, and Apple's log was fetched. Nobody read what the log says. Never run yet: downloading GitHub's build of a tag, the draft release, Publish's Developer ID steps, and choosing between two certificates of the team.
+What its files show, checked by the planning session by name and size only: its work folder holds a `notary-answer.json` and a `notary-log.json`, and neither is empty. The script writes the log only after it has read a submission id, in the form of a UUID, from the answer's `id` key, and nothing but `notarytool log` with the keychain profile writes that file. So notarytool's JSON answer carried an `id` that the script read, and Apple's log was fetched. Nobody read what the log says. Never run yet: downloading GitHub's build of a tag, the draft release, Publish's Developer ID steps, and choosing between two certificates of the team. The release of 0.5.4, below, ran all of them but the last.
 
 **The first opening of the stapled app, and a claim withdrawn.** On 18 December 2026, from 04:54:09 to 04:56:09 local time, the stapled copy ran from the signing run's folder. Its log holds two lines only: "Key capture is off: Display 16X has no Accessibility permission (denied)." and, at quitting, "Key capture is off: the app is quitting." An earlier version of these notes (commit `22b8660`) said that in this run the brightness slider and the brightness keys worked on a monitor, from what had been passed on as the owner's report. That claim is withdrawn. The app handled no key in that run, and its log does not show whether a monitor was attached. All this run shows is that the stapled copy started and quit.
 
@@ -1197,6 +1197,32 @@ Not tried under this signature:
 - virtual screens.
 
 Nothing was learned about the first launch of a downloaded copy: this one was unpacked from a local file and carried no quarantine attribute.
+
+### The first signed release, 0.5.4 (18 December 2026, the owner at this Mac)
+
+The planning session tagged `v0.5.4` on the owner's word, with `scripts/tag-release 0.5.4 --push`, on `main` at `cbfe201`. Reported by the planning session from the script's own lines in the owner's screenshot and from what it read on GitHub; no agent read the script's log or its files.
+
+The Release run's **Build and archive** passed and kept `display16x-macos-arm64`, 6,161,164 bytes.
+
+`scripts/sign-release release 0.5.4`, in order:
+- the identity in the keychain: yes;
+- "Download GitHub's build of v0.5.4 from its Release run (1 MB)?", answered y;
+- "GitHub's build matches its checksum: yes";
+- every answer after signing yes, "Same build as GitHub's, apart from the signatures: yes" among them;
+- "Notarization accepted: yes";
+- on the archive as users get it, every answer yes, "Ticket stapled: yes" and "Gatekeeper accepts: yes" among them;
+- "Upload the signed archive to a draft release for v0.5.4 on GitHub?", answered y;
+- "Staged: the draft release for v0.5.4 holds the signed archive."
+
+On GitHub, the draft then held `display16x-0.5.4-macos-arm64.zip`, 6,204,092 bytes, and its `.sha256`.
+
+The owner approved Publish, and every step of it passed: the tap can be written, collect the archive, check the signed archive against GitHub's build, check it as Homebrew unpacks it, start the app, same signer as the last release, the cask and the notes, attest, publish, update the tap. **Install from the tap** passed. The release is the latest, the tap's cask is 0.5.4 with the published archive's SHA-256, and the archive's digest has attestations.
+
+So these ran for the first time and worked: finding the tag's Release run, the download, the draft release, the upload, and Publish's Developer ID steps. Never run yet: choosing between two certificates of the team.
+
+Two defects showed, both fixed since:
+- **The size in the download question.** It said 1 MB for a build of 6,161,164 bytes. gh gave the size as one line, and the script took the first character of that line: a subscript of zsh's `${(f)…}` treats a one-line answer as a string, so the size became 6 bytes, which rounds up to 1 MB. Only the number shown was wrong; the build matched its checksum. The script now takes the whole first line, and its self-test has a one-line and a two-line answer.
+- **A dead link in the published notes.** The 0.5.4 section of the changelog links to `docs/install.md#allow-the-brightness-and-volume-keys`, which is right in `CHANGELOG.md`. The notes carried that link over as it was, and on the release page it led to a 404. On the owner's word, the planning session corrected the published notes by hand to the full link at `v0.5.4`, which answers 200. `scripts/release-notes` now makes such links full at the release's tag, and CI checks the notes for the current version (`scripts/check-release-notes`). 0.5.3's notes had no such link, so this was the first time it showed.
 
 ## Running the probes
 
