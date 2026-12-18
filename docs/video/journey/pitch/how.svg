@@ -2,8 +2,8 @@
   <title>Three reasons, numbered: people decide, rules in writing, an open record.</title>
   <style>
     .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.022em }
-    .b { font-family: Inter, system-ui, sans-serif; font-weight: 400 }
-    .s { font-family: Inter, system-ui, sans-serif; font-weight: 600 }
+    .b { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 400 }
+    .s { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 600 }
     .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 500; letter-spacing: .14em }
   </style>
   <defs>
@@ -15,8 +15,8 @@
   <rect width="1920" height="1080" fill="url(#spot)"/>
   <path d="M120 192h34" stroke="#0e6b63" stroke-width="2.5"/>
   <text class="m" x="170" y="200" font-size="22" fill="#0e6b63">HOW IT WAS MADE</text>
-  <text class="d" x="120" y="470" font-size="96" fill="#15171c">The part</text>
-  <text class="d" x="120" y="572" font-size="96" fill="#15171c"><tspan fill="#0e6b63">you can’t see.</tspan></text>
+  <text class="d" x="120" y="460" font-size="88" fill="#15171c">The part</text>
+  <text class="d" x="120" y="553" font-size="88" fill="#15171c"><tspan fill="#0e6b63">you can’t see.</tspan></text>
   <path d="M830 340h970M830 620h970" stroke="#d5d2c8" stroke-width="2"/>
   <text class="m" x="830" y="404" font-size="26" fill="#0e6b63">01</text>
   <text class="d" x="830" y="476" font-size="38" fill="#15171c">People decide</text>

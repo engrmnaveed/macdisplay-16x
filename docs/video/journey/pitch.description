@@ -1,0 +1,19 @@
+TITLE
+Mac text too big or too small on your monitor? So we built the fix | 16xBrains
+
+DESCRIPTION
+You plug a good monitor into your Mac, and the text is too big, too small, or soft at the size that fits. So we built Display 16X: a free, open source menu bar app for the external monitors on a Mac. This is what it does, and how it was made, in {duration}.
+
+Start a conversation: https://16xbrains.com/start
+Display 16X on GitHub: https://github.com/engrmnaveed/macdisplay-16x
+Display 16X at the studio: https://16xbrains.com/work/display16x
+
+Chapters
+{chapters}
+
+How it was made
+Display 16X is designed and directed by its maintainer at 16xBrains, who decides what gets built, approves every change before it reaches main, and tests the app in daily use on real monitors. The code is written by Claude, Anthropic's AI model, working as a coding agent under that direction. What was checked on which monitor, what has not been tried yet, and what went wrong are all in the public repository.
+
+Display 16X needs an Apple silicon Mac with macOS 14 or later.
+
+The pictures of the app are rendered from the app itself; the other pictures are drawn. The narration is a synthetic voice, made on the Mac with the openly licensed phonon speech model. The captions are in the CC menu.

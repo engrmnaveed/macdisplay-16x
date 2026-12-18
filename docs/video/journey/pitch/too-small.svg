@@ -2,8 +2,8 @@
   <title>The same sentence, tiny in the corner of the monitor.</title>
   <style>
     .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.022em }
-    .b { font-family: Inter, system-ui, sans-serif; font-weight: 400 }
-    .s { font-family: Inter, system-ui, sans-serif; font-weight: 600 }
+    .b { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 400 }
+    .s { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 600 }
     .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 500; letter-spacing: .14em }
   </style>
   <defs>

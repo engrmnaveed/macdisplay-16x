@@ -2,8 +2,8 @@
   <title>The same sentence at a comfortable size, drawn in coarse blocks to stand for soft text.</title>
   <style>
     .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.022em }
-    .b { font-family: Inter, system-ui, sans-serif; font-weight: 400 }
-    .s { font-family: Inter, system-ui, sans-serif; font-weight: 600 }
+    .b { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 400 }
+    .s { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 600 }
     .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 500; letter-spacing: .14em }
   </style>
   <defs>
@@ -15,8 +15,8 @@
   <rect width="1920" height="1080" fill="url(#spot)"/>
   <path d="M120 192h34" stroke="#0e6b63" stroke-width="2.5"/>
   <text class="m" x="170" y="200" font-size="22" fill="#0e6b63">THE PROBLEM</text>
-  <text class="d" x="120" y="520" font-size="112" fill="#15171c">The right size.</text>
-  <text class="d" x="120" y="639" font-size="112" fill="#15171c"><tspan fill="#8f4706">And soft.</tspan></text>
+  <text class="d" x="120" y="520" font-size="100" fill="#15171c">The right size.</text>
+  <text class="d" x="120" y="626" font-size="100" fill="#15171c"><tspan fill="#8f4706">And soft.</tspan></text>
   <text class="b" x="120" y="735" font-size="34" fill="#3c4450">Readable, but never crisp.</text>
   <path d="M1290.0 766h120l14 92h-148z" fill="#d5d2c8"/>
   <rect x="1190.0" y="854" width="320" height="16" rx="8" fill="#d5d2c8"/>

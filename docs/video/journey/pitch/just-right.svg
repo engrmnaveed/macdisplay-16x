@@ -2,21 +2,21 @@
   <title>The same sentence at the same comfortable size, with clean edges.</title>
   <style>
     .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.022em }
-    .b { font-family: Inter, system-ui, sans-serif; font-weight: 400 }
-    .s { font-family: Inter, system-ui, sans-serif; font-weight: 600 }
+    .b { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 400 }
+    .s { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 600 }
     .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 500; letter-spacing: .14em }
   </style>
   <defs>
     <pattern id="grid" width="66" height="66" patternUnits="userSpaceOnUse" x="27" y="12"><path d="M66 0H0V66" fill="none" stroke="#ffffff" stroke-opacity=".04" stroke-width="1.5"/></pattern>
-    <radialGradient id="spot" cx="1340" cy="500" r="720" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5fd4c4" stop-opacity=".10"/><stop offset="1" stop-color="#5fd4c4" stop-opacity="0"/></radialGradient>
+    <radialGradient id="spot" cx="1340" cy="500" r="720" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5fd4c4" stop-opacity=".06"/><stop offset="1" stop-color="#5fd4c4" stop-opacity="0"/></radialGradient>
   </defs>
   <rect width="1920" height="1080" fill="#0e1013"/>
   <rect width="1920" height="1080" fill="url(#grid)"/>
   <rect width="1920" height="1080" fill="url(#spot)"/>
   <path d="M120 192h34" stroke="#5fd4c4" stroke-width="2.5"/>
   <text class="m" x="170" y="200" font-size="22" fill="#5fd4c4">THE ANSWER</text>
-  <text class="d" x="120" y="520" font-size="112" fill="#e9ecef">The right size.</text>
-  <text class="d" x="120" y="639" font-size="112" fill="#e9ecef"><tspan fill="#5fd4c4">And sharp.</tspan></text>
+  <text class="d" x="120" y="520" font-size="100" fill="#e9ecef">The right size.</text>
+  <text class="d" x="120" y="626" font-size="100" fill="#e9ecef"><tspan fill="#5fd4c4">And sharp.</tspan></text>
   <text class="b" x="120" y="720" font-size="32" fill="#b4bac4">More room to work, or larger text. You choose.</text>
   <path d="M1290.0 766h120l14 92h-148z" fill="#2e333b"/>
   <rect x="1190.0" y="854" width="320" height="16" rx="8" fill="#2e333b"/>
