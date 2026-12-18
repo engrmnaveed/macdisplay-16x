@@ -100,7 +100,7 @@ To see how the installed app is signed, run:
 codesign -d -r- "/Applications/Display 16X.app"
 ```
 
-A requirement that starts with `anchor apple generic` means the Developer ID, as from 0.5.4. It names the app's identifier and the developer's team, not the version, so it stays the same from release to release. One that names a `cdhash` means ad hoc, as for 0.5.3 and earlier and for builds you make yourself.
+A requirement that starts with `identifier "com.16xbrains.macdisplay16x" and anchor apple generic` means the Developer ID, as from 0.5.4. It names the app's identifier and the developer's team, not the version, so it stays the same from release to release. One that is a `cdhash` means ad hoc, as for 0.5.3 and earlier and for builds you make yourself.
 
 ## Remove Display 16X
 
