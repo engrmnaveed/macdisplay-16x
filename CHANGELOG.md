@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### For developers
+
+- Links in the release notes work on the release page. A changelog link is relative to the repository, such as `docs/install.md#…`; `scripts/release-notes` now turns each one into a full link to the file at the release's tag. 0.5.4's notes carried one over as it was, which led to a missing page until the published notes were corrected by hand. CI fails when the notes for the current version hold a relative link, or a link to a file that is not in the repository (`scripts/check-release-notes`).
+- `scripts/sign-release release` asks before the download with the build's real size. For 0.5.4 it said 1 MB for a build of about 6 MB, because it took only the first digit of the size when GitHub listed one build. The download was checked against its checksum as before.
+
 ## 0.5.4
 
 The first release signed with a Developer ID and notarized by Apple. The app itself is the same as 0.5.3.

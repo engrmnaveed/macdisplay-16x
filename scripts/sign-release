@@ -350,6 +350,18 @@ pack() {
     (cd "${zip:h}" && shasum -a 256 "${zip:t}" > "${zip:t}.sha256") || fail "shasum could not write the archive's SHA-256 file."
 }
 
+# The build's size in bytes, from gh's answer, which lists one size per line: the whole of
+# the first line. A subscript of ${(f)…} would not do: zsh treats a one-line answer as a
+# string and gives its first character, so 0.5.4's 6,161,164 bytes were asked about as 1 MB.
+artifact_size() {
+    print -r -- "${1%%$'\n'*}"
+}
+
+# The question before the download, with the size in megabytes, rounded up.
+download_question() {
+    print -r -- "Download GitHub's build of $1 from its Release run ($(( ($2 + 1048575) / 1048576 )) MB)?"
+}
+
 # Finds the run of the Release workflow for the tag, and downloads the build its build job
 # kept. Sets REPO.
 download_build() {
@@ -363,10 +375,10 @@ download_build() {
     [[ "$run" =~ '^[0-9]+$' ]] || fail "no Release run was found for $tag. Push the tag with scripts/tag-release first."
     artifact="$(gh api "repos/$repo/actions/runs/$run/artifacts" \
         --jq ".artifacts[] | select(.name == \"$ARTIFACT\" and (.expired | not)) | .size_in_bytes" 2>> "$SIGNING_LOG")" || true
-    size="${${(f)artifact}[1]:-}"
+    size="$(artifact_size "$artifact")"
     [[ "$size" =~ '^[0-9]+$' ]] ||
         fail "the Release run for $tag has no build yet. Wait for its build job to finish, then run this again."
-    ask "Download GitHub's build of $tag from its Release run ($(( (size + 1048575) / 1048576 )) MB)?" ||
+    ask "$(download_question "$tag" "$size")" ||
         fail "nothing was downloaded: the answer was not yes."
     quiet gh run download "$run" --repo "$repo" --name "$ARTIFACT" --dir "$folder" || fail "the download failed."
     REPO="$repo"
@@ -478,12 +490,23 @@ self_test() {
     expect "another word is unclear" "$(notary_verdict accepted "")" unclear
     expect "a log that disagrees is unclear" "$(notary_verdict Accepted Invalid)" unclear
 
+    # gh's answer with the build's size: one line when the run kept one build, a line for
+    # each when it kept more. The question shows the first, whole.
+    expect "a one-line answer gives the whole size" "$(artifact_size 6161164)" 6161164
+    expect "a two-line answer gives the first size" "$(artifact_size $'6161164\n2048')" 6161164
+    expect "no answer gives no size" "$(artifact_size "")" ""
+    expect "the question gives the size in megabytes, rounded up" \
+        "$(download_question v0.5.4 "$(artifact_size 6161164)")" \
+        "Download GitHub's build of v0.5.4 from its Release run (6 MB)?"
+    expect "a size of exactly one megabyte is 1 MB" "$(download_question v0.5.4 1048576)" \
+        "Download GitHub's build of v0.5.4 from its Release run (1 MB)?"
+
     if (( problems > 0 )); then
         say "FAILED: $problems self-test check(s)."
         signing_record reported
         exit 1
     fi
-    say "Self-test: the settings, the choice of identity and notarytool's answers are read as they should be."
+    say "Self-test: the settings, the choice of identity, notarytool's answers and the build's size are read as they should be."
 }
 
 # --- Main ------------------------------------------------------------------------------------

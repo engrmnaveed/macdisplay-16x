@@ -30,11 +30,14 @@ A release is a tag. Pushing `vX.Y.Z` that matches [scripts/release-version](../s
    ```
 
    The second argument is how the app is signed: `developer-id`, or `adhoc` for a repository that releases ad hoc (see [Signing](#signing)). A third, the tag of the last release, adds the sentence for users whose Accessibility permission does not carry over because the signer changed. The workflow passes both: the signature it read back from the app, and the last release's tag when the new app does not satisfy that release's designated requirement.
+
+   Links in the changelog are relative to the repository, such as `docs/install.md#allow-the-brightness-and-volume-keys`, which leads to a missing page on the release page. The notes make each one a full link to the file at the release's tag, such as `https://github.com/engrmnaveed/macdisplay-16x/blob/v0.6.0/docs/install.md#…`. Links that are full already, and code between backticks, stay as they are.
 6. Run the checks CI runs:
 
    ```sh
    scripts/check-identifiers.sh
    scripts/check-signing-material
+   scripts/check-release-notes
    swift build
    scripts/unit-tests.sh
    scripts/package-macos.sh
@@ -45,7 +48,7 @@ A release is a tag. Pushing `vX.Y.Z` that matches [scripts/release-version](../s
    scripts/test-signing
    ```
 
-   `check-version.sh` fails when the bundle, the tool and the version file disagree, or when the changelog has no section for the version. `check-hardened-runtime.sh` fails when the private interfaces resolve differently under the hardened runtime, which notarization needs. Neither changes a display. `smoke-test.sh` and `display16x probe` read every connected monitor over DDC; on a Mac where a copy of Display 16X is in use, leave them to CI. The smoke test ends by starting the app for a few seconds with `scripts/start-check.sh`: in safe mode, with a settings folder of its own in a temporary folder, and it fails if the app crashes, quits or stops answering. Where a copy of Display 16X is running, it is skipped and says so. `test-signing` rehearses the signing scripts, see [Rehearse without a Developer ID](#rehearse-without-a-developer-id).
+   `check-release-notes` fails when the notes for the version, as Publish would print them, hold a link relative to the repository, or a link to a file at the release's tag that is not in the repository. `check-version.sh` fails when the bundle, the tool and the version file disagree, or when the changelog has no section for the version. `check-hardened-runtime.sh` fails when the private interfaces resolve differently under the hardened runtime, which notarization needs. Neither changes a display. `smoke-test.sh` and `display16x probe` read every connected monitor over DDC; on a Mac where a copy of Display 16X is in use, leave them to CI. The smoke test ends by starting the app for a few seconds with `scripts/start-check.sh`: in safe mode, with a settings folder of its own in a temporary folder, and it fails if the app crashes, quits or stops answering. Where a copy of Display 16X is running, it is skipped and says so. `test-signing` rehearses the signing scripts, see [Rehearse without a Developer ID](#rehearse-without-a-developer-id).
 7. Commit, open a pull request into `main`, and merge it once CI passes.
 
 ## 2. Tag the merged version
