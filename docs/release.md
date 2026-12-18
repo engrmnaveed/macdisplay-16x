@@ -300,7 +300,7 @@ The disk image was tried the same day, before 0.5.5 was tagged, with `scripts/si
 Still to be seen:
 
 - with two certificates of the team, choosing between them with `security find-certificate` and `openssl`;
-- a person opening the disk image downloaded from the release page, dragging the app to Applications and opening it with no **Open Anyway** step;
+- a person dragging the app from the downloaded disk image to Applications and opening it with no **Open Anyway** step. The owner has opened the image itself: Finder shows the app and the link to Applications, and nothing else;
 - `brew upgrade` from one Developer ID release to the next, such as 0.5.4 to 0.5.5, and whether Homebrew's approval carries over. The Accessibility permission did once, from a signed trial copy of 0.5.3 to 0.5.5 installed fresh from the tap;
 - `gh attestation verify`, run by a person on a downloaded file;
 - a second attempt of Publish with its own two files already on the draft. A stand-in for `gh` was used for that, not GitHub.

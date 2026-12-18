@@ -1292,7 +1292,9 @@ Done by the planning session on the owner's word, on macOS 27.2.1, and reported 
 
 **What it shows:** the Accessibility permission given to one copy signed with the Developer ID was honoured for another with the same identifier, at another path and with another version and build, with no new grant, and a brightness key reached the Lenovo P32p-20 under the published, notarized 0.5.5 with it. That is the permission carrying over between two such copies, seen once, on macOS 27.2.1.
 
-**Not yet seen:** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it; a volume key under 0.5.5, and any key on the LG; the downloaded disk image opened in Finder, and the first launch of the app from it; and a person running `gh attestation verify` on a downloaded file.
+**Not yet seen:** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it; a volume key under 0.5.5, and any key on the LG; the drag from the downloaded disk image to Applications, and the first launch of the app from it; and a person running `gh attestation verify` on a downloaded file.
+
+**The downloaded disk image in Finder** (the same day, from the owner's screenshot, Finder in the dark appearance): a window titled "Display 16X" with two items and nothing else, "Applications" with the alias badge on the left and "Display 16X" with the app's icon on the right, on Finder's plain background. The owner: "disk image show this, not the arrow to tell user drop it on Applications". Whether macOS asked anything when the image was opened was not reported. The drag was not done, since 0.5.5 was in Applications already.
 
 ## Running the probes
 
