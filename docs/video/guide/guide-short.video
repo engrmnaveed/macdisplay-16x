@@ -25,14 +25,14 @@ show docs/video/guide/pictures/text-too-big.svg docs/video/guide/pictures/text-t
 head Text too big? *Too small?*
 say Is the text on your external monitor too big, or too small?
 
-show docs/video/guide/pictures/size-missing.svg
-head The size you want *is missing*
+show docs/video/guide/pictures/size-you-want.svg
+head Where is the *size you want?*
 say macOS suggests a few sizes. The one you want may not be among them, or it looks soft.
 
 play size-steps 22
 focus 18 18 348 106
-head Every size, *on one strip*
-say Pick any text size the monitor can show, even the HiDPI sizes macOS hides.
+head Your sizes, *on one strip*
+say The sharp sizes your monitor has are on one strip in the menu bar, one click away.
 
 show panel-keep-revert
 focus 22 60 340 280

@@ -1,8 +1,8 @@
 TITLE
-Mac text too big or small on an external monitor? Every HiDPI size it has, free (Display 16X guide)
+Mac text too big or small on an external monitor? Sharp HiDPI sizes, one click, free (Display 16X)
 
 DESCRIPTION
-Is the text on your Mac's external monitor too big, too small or blurry? Display 16X puts every size the monitor can show on one strip in the menu bar, including sharp HiDPI sizes macOS leaves off the list it gives apps. A new size asks Keep or Revert, and goes back by itself if you don't answer. It also controls the monitor's own brightness and volume, from the menu bar and from your Mac's keys. Free and open source. This guide shows all of it, in {duration}.
+Is the text on your Mac's external monitor too big, too small or blurry? Display 16X puts the monitor's text sizes on one strip in the menu bar, the sharp HiDPI sizes included. A new size asks Keep or Revert, and goes back by itself if you don't answer. It also controls the monitor's own brightness and volume, from the menu bar and from your Mac's keys. Free and open source. This guide shows all of it, in {duration}.
 
 Install with Homebrew:
 brew install --cask engrmnaveed/tap/display16x
@@ -13,7 +13,8 @@ Chapters
 
 Good to know
 - Needs macOS 14 or later on a Mac with Apple silicon.
-- Where the video says "measured", it was on a Lenovo P32p-20 (3840 × 2160) or an LG SDQHD (2560 × 2880), with macOS 27.2.1.
+- The strip has the HiDPI sizes in the monitor's own shape, from 720 lines up, and ends at the panel's own size. The display16x command lists every mode.
+- The measured sizes are from a Lenovo P32p-20 (3840 × 2160) and an LG SDQHD (2560 × 2880), with macOS 27.2.1.
 - HDR and color, More sizes and virtual screens are off until you switch them on. macOS's side of them was proven on a monitor with test programs; the app's own part has only been unit-tested, not yet proven on a monitor.
 
 User guide, text size: https://github.com/engrmnaveed/macdisplay-16x/blob/main/docs/guide/text-size.md

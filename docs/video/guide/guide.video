@@ -25,38 +25,37 @@ pronounce 15 seconds = fifteen seconds
 pronounce GitHub = git hub
 
 chapter Text too big, or too small
-title Display *16X* | Every text size your external monitor can show. Free and open source.
+title Display *16X* | The right text size on your external monitor. Free and open source.
 say There are good display tools for the Mac, and most of them cost money. Display 16X is free and open source.
 
 show docs/video/guide/pictures/text-too-big.svg docs/video/guide/pictures/text-too-small.svg
 head Too big, or *too small*
 say Connect a high-resolution monitor to a Mac, and the text is often too big, or too small.
 
-show docs/video/guide/pictures/size-missing.svg
-head The size you want *is missing*
+show docs/video/guide/pictures/size-you-want.svg
+head Where is the *size you want?*
 say macOS suggests a few sizes. The one you want may not be among them, or it looks soft.
 
 play size-steps 17
 focus 18 18 348 106
-head Every size, *on one strip*
-say Display 16X shows every size your monitor can do. Point at one to see it, and click to use it.
+head Your sizes, *on one strip*
+say Display 16X puts your monitor's text sizes on one strip. Point at one to see its size, and click to use it.
 
 show panel-home
 focus 22 60 340 225
-head The sharp ones macOS *leaves off its list*
-say The row of letters is text size. Larger text on the left, more space on the right, including the HiDPI sizes macOS hides.
+head Sharp sizes, *one click away*
+say The row of letters is text size. Larger text on the left, more space on the right, and the sharp sizes your monitor has, one click away.
 
 show docs/video/guide/pictures/hidpi.svg
 head HiDPI keeps it *sharp*
 line Measured on a Lenovo P32p-20.
 say HiDPI is what keeps text sharp. macOS draws everything at twice the size, then fits it to the panel.
 
-card
-kicker Measured on an LG SDQHD
-head Four sharp sizes *left off the list*
-line 1512 × 1344  ·  1800 × 1600  ·  2160 × 1920  ·  2304 × 2048
-line Not in the list macOS gives apps. All four are on the strip in Display 16X.
-say On our LG monitor, the list macOS gives apps leaves out four of those sharp sizes. Display 16X shows all four.
+number
+kicker Sizes on the strip, as measured
+figure 13 | Lenovo P32p-20
+figure 9 | LG SDQHD
+say On the two monitors we tested, the strip has thirteen sizes on the Lenovo, and nine on the LG.
 
 show panel-keep-revert
 focus 22 60 340 280

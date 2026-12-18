@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1580" viewBox="0 0 980 790">
-  <!-- An illustration, not a picture of macOS or the app: the sizes on offer on either side of
-       the one that is missing. Drawn for the guide video. -->
+  <!-- An illustration, not a picture of macOS or the app: the sizes on either side of the one
+       you want. Drawn for the guide video. -->
   <style>
     .tile { fill: #16253A; stroke: #2A3B55; stroke-width: 3; }
     .gap { fill: none; stroke: #4DF2CF; stroke-width: 4; stroke-dasharray: 16 12; }
