@@ -99,6 +99,41 @@ ask() {
 
 SIGNING_STATE=""
 
+# --- Disk images -------------------------------------------------------------------------------
+#
+# Only scripts/check-signed-archive mounts a disk image: its own copy, read-only, hidden from
+# the Finder (-nobrowse), with no window (-noautoopen), at a mount point of that run only,
+# inside its own work folder. The mount point is recorded for the parent before the image is
+# attached, and the parent detaches whatever is still attached there when the child ends, in
+# every way it can end: the child cannot do it itself after an error of its own, since zsh then
+# runs no EXIT trap. Detaching goes by this run's own mount point, so a mount that another run
+# left is never touched.
+
+# The device of the image whose volume is mounted at exactly MOUNT_POINT, from hdiutil info: the
+# first device listed for that image. Nothing when none is.
+signing_image_device() {
+    hdiutil info 2>/dev/null | awk -F '\t' -v want="$1" '
+        /^=+$/ { first = ""; next }
+        /^\/dev\// { if (first == "") first = $1; if ($3 == want) { print first; exit } }
+    '
+}
+
+# Attaches IMAGE read-only and hidden at MOUNT_POINT, an empty folder of this run's, given as
+# a full path with no link in it, the way hdiutil info prints it. Recorded first.
+signing_attach() {
+    signing_record "mount: $2"
+    quiet hdiutil attach -readonly -nobrowse -noautoopen -noverify -mountpoint "$2" "$1"
+}
+
+# Detaches the image mounted at MOUNT_POINT, if one still is. 1 when it could not be detached.
+signing_detach() {
+    local device
+    device="$(signing_image_device "$1")"
+    [[ -n "$device" ]] || return 0
+    hdiutil detach -quiet "$device" >> "${SIGNING_LOG:-/dev/null}" 2>&1 ||
+        hdiutil detach -quiet -force "$device" >> "${SIGNING_LOG:-/dev/null}" 2>&1
+}
+
 # Records, for the parent, that the child reported its stop ("reported"), or what had been sent
 # to Apple ("apple: SENTENCE", one of the script's own fixed sentences).
 signing_record() {
@@ -127,6 +162,15 @@ signing_guarded() {
         "$@"
     )
     code=$?
+    # Every disk image the child mounted, detached again however the child ended.
+    local mounted
+    for mounted in "${(@f)$(sed -n 's/^mount: //p' "$SIGNING_STATE")}"; do
+        [[ -n "$mounted" ]] || continue
+        if ! signing_detach "$mounted"; then
+            print -r -- "Not detached: the disk image at ${mounted/#$HOME/~} is still attached. Detach it with hdiutil detach."
+            (( code != 0 )) || code=1
+        fi
+    done
     if (( code != 0 )) && ! grep -qx reported "$SIGNING_STATE"; then
         recorded="$(sed -n 's/^apple: //p' "$SIGNING_STATE" | tail -n 1)"
         [[ -n "$recorded" ]] && apple="$recorded"

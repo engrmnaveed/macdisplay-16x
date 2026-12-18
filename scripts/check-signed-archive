@@ -1,24 +1,32 @@
 #!/bin/zsh
-# Answers yes or no about an archive, or an app, signed with a Developer ID, against GitHub's
-# build it was made from. scripts/sign-release runs it before it uploads anything, and the
-# Release workflow runs it before it publishes. docs/release.md says what each answer means.
+# Answers yes or no about an archive, an app or a disk image signed with a Developer ID,
+# against GitHub's build it was made from. scripts/sign-release runs it before it uploads
+# anything, and the Release workflow runs it before it publishes. docs/release.md says what each
+# answer means.
 #
-#   scripts/check-signed-archive [--rehearsal] [--unstapled] [--local] SIGNED BUILT
+#   scripts/check-signed-archive [--image] [--rehearsal] [--unstapled] [--local] SIGNED BUILT
 #
-# SIGNED is the signed archive (display16x-X.Y.Z-macos-arm64.zip) or the signed app. BUILT is
-# GitHub's build of the same tag, ad hoc signed, as an archive or an app. An archive is
-# unpacked with unzip, as Homebrew does.
+# SIGNED is the signed archive (display16x-X.Y.Z-macos-arm64.zip), the signed app, or with
+# --image the disk image (display16x-X.Y.Z-macos-arm64.dmg). BUILT is GitHub's build of the same
+# tag, ad hoc signed, as an archive or an app. An archive is unpacked with unzip, as Homebrew
+# does. A disk image is checked as a file first, then a copy of it is mounted read-only and
+# hidden, and the app on it gets every question an app gets (scripts/signing-common.zsh says
+# how the mount is detached again). Its bytes are never compared: two images made from the same
+# app never have the same bytes.
 #
-#   --rehearsal   for an app signed ad hoc with the hardened runtime: the identity, the
-#                 timestamp, the ticket and Gatekeeper are not checked
-#   --unstapled   for an app signed but not yet notarized: the ticket and Gatekeeper are
-#                 not checked
+#   --image       SIGNED is a disk image
+#   --rehearsal   for an app or image signed ad hoc, the app with the hardened runtime: the
+#                 identity, the timestamp, the tickets and Gatekeeper are not checked
+#   --unstapled   signed but not yet notarized: the ticket and Gatekeeper are not checked. With
+#                 --image, this is the image's ticket: the app on it must have its own.
 #   --local       BUILT is a local build, not GitHub's, and the last answer says so
 #
 # It prints only its own lines, one per answer, and the path of the log where the tools'
 # output went (see scripts/signing-common.zsh). It never runs spctl. Gatekeeper's answer
-# comes from syspolicy_check(1). Nothing in SIGNED is run unless its bytes are BUILT's apart
-# from the signatures; then its command line tool is run once, for the private interfaces.
+# comes from syspolicy_check(1), asked only about an app that has a Developer ID signature and
+# its ticket: syspolicy_check(1) speaks of app bundles, so a disk image is not given to it.
+# Nothing in SIGNED is run unless its bytes are BUILT's apart from the signatures; then its
+# command line tool is run once, for the private interfaces.
 #
 # Exit status: 0 when every answer it gives is yes, 1 when any is no, 2 for a usage error.
 set -euo pipefail
@@ -28,18 +36,21 @@ source "$ROOT/scripts/signing-common.zsh"
 
 APP_ID="com.16xbrains.macdisplay16x"
 TOOL_ID="$APP_ID.display16x"
+IMAGE_ID="$APP_ID.dmg"
 APP_NAME="Display 16X.app"
 
 usage() {
-    print -u2 "usage: scripts/check-signed-archive [--rehearsal] [--unstapled] [--local] SIGNED BUILT"
+    print -u2 "usage: scripts/check-signed-archive [--image] [--rehearsal] [--unstapled] [--local] SIGNED BUILT"
     exit 2
 }
 
+image=""
 rehearsal=""
 unstapled=""
 built_name="GitHub's"
 while (( $# )); do
     case "$1" in
+        --image) image=yes; shift ;;
         --rehearsal) rehearsal=yes; shift ;;
         --unstapled) unstapled=yes; shift ;;
         --local) built_name="the local build's"; shift ;;
@@ -52,7 +63,9 @@ signed_input="${1:A}"
 built_input="${2:A}"
 
 signing_open_log check
+# A full path with no link in it, as hdiutil info prints a mount point.
 work="$(mktemp -d "${TMPDIR:-/tmp}/display16x-check.XXXXXX")"
+work="${work:A}"
 trap 'rm -rf "$work"' EXIT
 
 fail() {
@@ -84,14 +97,86 @@ unpack() {
     quiet unzip -qq "$input" -d "$folder"
 }
 
+result() {
+    "$@" && print 0 || print 1
+}
+
+# The disk image's own questions, each with "Disk image" in front, asked of a copy of it in the
+# work folder. Then the copy is mounted at $volume, where the app's questions find the app.
+check_image() {
+    local copy="$work/image.dmg" image_details
+    [[ -f "$signed_input" ]] || fail "the signed input is not a disk image."
+    cp -X "$signed_input" "$copy" || fail "the disk image could not be copied."
+    # The image's own checksums (hdiutil(1), verify). Apple's "Customizing the notarization
+    # workflow" names this check for a damaged image. A damaged image is not mounted.
+    if ! quiet hdiutil verify "$copy"; then
+        answer "Disk image is intact" 1
+        fail "the disk image is damaged, so it was not mounted."
+    fi
+    answer "Disk image is intact" 0
+
+    image_details="$(codesign -dvv "$copy" 2>&1)" || true
+    print -r -- "" >> "$SIGNING_LOG"
+    print -r -- "\$ codesign -dvv ${(q-)copy}" >> "$SIGNING_LOG"
+    print -r -- "$image_details" >> "$SIGNING_LOG"
+    answer "Disk image signature verifies" "$(result quiet codesign --verify --strict --verbose=2 "$copy")"
+    if [[ -n "$rehearsal" ]]; then
+        answer "Disk image signed by a Developer ID Application identity" skip "a rehearsal is signed ad hoc"
+        answer "Disk image secure timestamp present" skip "a rehearsal is signed ad hoc"
+    else
+        answer "Disk image signed by a Developer ID Application identity" \
+            "$(result quiet codesign --verify -R="$DEVELOPER_ID_REQUIREMENT" "$copy")"
+        answer "Disk image secure timestamp present" "$(result grep -Eq '^Timestamp=' <<< "$image_details")"
+    fi
+    answer "Disk image signing identifier as expected" "$(result grep -qx "Identifier=$IMAGE_ID" <<< "$image_details")"
+    if [[ -n "$rehearsal" ]]; then
+        answer "Disk image ticket stapled" skip "a rehearsal is not notarized"
+    elif [[ -n "$unstapled" ]]; then
+        answer "Disk image ticket stapled" skip "not notarized yet"
+    else
+        answer "Disk image ticket stapled" "$(result quiet xcrun stapler validate "$copy")"
+    fi
+
+    volume="$work/volume"
+    mkdir "$volume"
+    signing_attach "$copy" "$volume" || fail "the disk image could not be mounted."
+    root_answer="$(result image_root)"
+    answer "Disk image holds the app and the Applications link only" "$root_answer"
+    # The names at the root are the image's own content, not the signer's, so a no names them,
+    # for a run whose log is not kept, such as one on a GitHub runner.
+    if [[ "$root_answer" != 0 ]]; then
+        local -a listed
+        listed=("$volume"/*(DN:t))
+        print -r -- "The disk image's volume holds: ${(j:, :)${(@o)listed}}"
+    fi
+}
+
+# The volume's root, hidden entries included, holds the app and a link to /Applications, and
+# nothing else. Measured on an image made as scripts/sign-release makes it, mounted read-only on
+# macOS 27.2.1: the system adds no entry of its own. Should a system add one, it is named here
+# with the reason, never let through by a pattern.
+image_root() {
+    local -a entries
+    entries=("$volume"/*(DN:t))
+    note "the disk image's volume holds: ${(j:, :)${(@o)entries}}"
+    [[ "${(j:/:)${(@o)entries}}" == "Applications/$APP_NAME" ]] || return 1
+    [[ -L "$volume/Applications" && "$(readlink "$volume/Applications")" == /Applications ]] || return 1
+    [[ -d "$volume/$APP_NAME" && ! -L "$volume/$APP_NAME" ]]
+}
+
 # Everything from here runs in a child shell (scripts/signing-common.zsh), so a stop that is
 # not one of the check's own reported ones still ends with a FAILED line.
 check_main() {
     mkdir -p "$work/signed" "$work/built"
-    unpack "$signed_input" "$work/signed" || fail "the signed input is not an archive or app of Display 16X."
     unpack "$built_input" "$work/built" || fail "GitHub's build is not an archive or app of Display 16X."
-    signed="$work/signed/$APP_NAME"
     built="$work/built/$APP_NAME"
+    if [[ -n "$image" ]]; then
+        check_image
+        signed="$volume/$APP_NAME"
+    else
+        unpack "$signed_input" "$work/signed" || fail "the signed input is not an archive or app of Display 16X."
+        signed="$work/signed/$APP_NAME"
+    fi
     signed_tool="$signed/Contents/MacOS/display16x"
     [[ -f "$signed/Contents/MacOS/Display 16X" && -f "$signed_tool" ]] ||
         fail "the signed app does not hold both executables."
@@ -194,10 +279,6 @@ check_main() {
         grep -qx "Identifier=$APP_ID" <<< "$app_details" && grep -qx "Identifier=$TOOL_ID" <<< "$tool_details"
     }
 
-    result() {
-        "$@" && print 0 || print 1
-    }
-
     # Whether the signed app is GitHub's build is decided first, from bytes alone. Only then is the
     # signed command line tool run, for the private interfaces: a tool that is not GitHub's build
     # is never run, and its interfaces answer is no.
@@ -227,12 +308,20 @@ check_main() {
     if [[ -n "$rehearsal" ]]; then
         answer "Ticket stapled" skip "a rehearsal is not notarized"
         answer "Gatekeeper accepts" skip "a rehearsal is not notarized"
-    elif [[ -n "$unstapled" ]]; then
+    elif [[ -n "$unstapled" && -z "$image" ]]; then
         answer "Ticket stapled" skip "not notarized yet"
         answer "Gatekeeper accepts" skip "not notarized yet"
     else
-        answer "Ticket stapled" "$(result quiet xcrun stapler validate "$signed")"
-        answer "Gatekeeper accepts" "$(result quiet /usr/bin/syspolicy_check distribution "$signed")"
+        stapled_answer="$(result quiet xcrun stapler validate "$signed")"
+        answer "Ticket stapled" "$stapled_answer"
+        # syspolicy_check is asked only about an app with a Developer ID signature and its
+        # ticket. Anything else is no without asking: a release's app must have both.
+        if [[ "$stapled_answer" == 0 && "$(result developer_id)" == 0 ]]; then
+            answer "Gatekeeper accepts" "$(result quiet /usr/bin/syspolicy_check distribution "$signed")"
+        else
+            note "syspolicy_check was not asked: the app has no Developer ID signature with its ticket"
+            answer "Gatekeeper accepts" 1
+        fi
     fi
     answer "Same build as $built_name, apart from the signatures" "$same_answer"
 

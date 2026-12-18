@@ -39,6 +39,11 @@ jobs:
       - name: No signing material
         run: scripts/check-signing-material
 
+      # The notes for the version in scripts/release-version, as Publish would print them,
+      # hold no link relative to the repository: on the release page it leads nowhere.
+      - name: Release notes with full links
+        run: scripts/check-release-notes
+
       - name: Build
         run: swift build
 

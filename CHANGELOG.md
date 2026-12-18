@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### New
+
+- Display 16X can be installed from a disk image too. Each release has `display16x-X.Y.Z-macos-arm64.dmg` beside the ZIP: open it, drag Display 16X to Applications, and open it from there. The disk image is signed with the Developer ID and notarized by Apple, and so is the app on it, and it has its own SHA-256 file and build-provenance attestation. The ZIP and the Homebrew cask stay as they were; the [install guide](docs/install.md#install-from-the-disk-image) has every step.
+
+### For developers
+
+- `scripts/sign-release release` also makes the disk image, from the same stapled app as the ZIP: a plain read-only image (UDZO on APFS) with the app and a link to Applications. It signs the image with the Developer ID, asks before it sends it to Apple as a second submission, staples its ticket, checks it as a download, and stages it on the draft release with the ZIP, after one question for both. `scripts/check-signed-archive --image` answers the image's own questions (intact, signature, Developer ID, timestamp, identifier, ticket, exactly the app and the link at its root) and every question about the app on it, mounted read-only and hidden, and detached again however the check ends. Publish stops when the draft has no image, checks it against GitHub's build, attests the ZIP and the image together, and publishes both. A release with `RELEASE_SIGNING=adhoc` has no image. `syspolicy_check` is now asked only about an app with a Developer ID signature and its ticket. `scripts/sign-release notarize` goes through the disk image too, so its steps are tried on a local build before a tag. `scripts/test-signing` rehearses all of it, with the image's refusals and its detaching.
+
+- Links in the release notes work on the release page. A changelog link is relative to the repository, such as `docs/install.md#…`; `scripts/release-notes` now turns each one into a full link to the file at the release's tag. 0.5.4's notes carried one over as it was, which led to a missing page until the published notes were corrected by hand. CI fails when the notes for the current version hold a relative link, or a link to a file that is not in the repository (`scripts/check-release-notes`).
+- `scripts/sign-release release` asks before the download with the build's real size. For 0.5.4 it said 1 MB for a build of about 6 MB, because it took only the first digit of the size when GitHub listed one build. The download was checked against its checksum as before.
+
 ## 0.5.4
 
 The first release signed with a Developer ID and notarized by Apple. The app itself is the same as 0.5.3.

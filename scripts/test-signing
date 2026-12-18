@@ -1,12 +1,13 @@
 #!/bin/zsh
 # Rehearses the release signing scripts on a packaged build, with no Developer ID, no Apple and
-# no GitHub, and checks that scripts/check-signed-archive says no where it must. CI runs it
-# after the release archive is made.
+# no GitHub, and checks that scripts/check-signed-archive says no where it must, for the archive
+# and for the disk image. CI runs it after the release archive is made.
 #
 #   scripts/test-signing [ZIP]     ZIP is dist/display16x-X.Y.Z-macos-arm64.zip by default
 #
 # What it cannot reach: finding the identity in a keychain, the secure timestamp,
-# notarization, stapling, Gatekeeper and GitHub. docs/release.md lists those lines.
+# notarization of the app and of the disk image, stapling, Gatekeeper and GitHub.
+# docs/release.md lists those lines. It never runs spctl or syspolicy_check.
 set -euo pipefail
 
 ROOT="${0:A:h:h}"
@@ -19,7 +20,12 @@ zip="${1:-dist/display16x-$version-macos-arm64.zip}"
 zip="${zip:A}"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/display16x-test-signing.XXXXXX")"
+# A full path with no link in it, as hdiutil info prints a mount point.
+work="${work:A}"
 trap 'rm -rf "$work"' EXIT
+# The checks below make their work folders, and so mount their disk images, under this one,
+# so an image left attached is found at its exact place, and no other run's is touched.
+mkdir -p "$work/tmp"
 export DISPLAY16X_SIGNING_LOG="$work/signing.log"
 : > "$DISPLAY16X_SIGNING_LOG"
 problems=0
@@ -63,10 +69,28 @@ scripts/sign-release --self-test
 # The folders the rehearsals below leave in dist/sign-release are removed at the end.
 before_runs=(dist/sign-release/*(N))
 
+# Disk images still attached at a mount point under this test's folder, one per line.
+left_attached() {
+    hdiutil info | awk -F '\t' -v under="$work/" 'index($3, under) == 1 { print $3 }'
+}
+
+# After each case that mounts a disk image, none may be left attached. One that is gets
+# reported, then detached, so the next case starts clean.
+expect_detached() {
+    local label="$1" mounted
+    for mounted in "${(@f)$(left_attached)}"; do
+        [[ -n "$mounted" ]] || continue
+        say "test-signing: $label: a disk image was left attached"
+        problems=$(( problems + 1 ))
+        signing_detach "$mounted" || true
+    done
+}
+
 say "The release steps, rehearsed:"
 unset DISPLAY16X_SIGNING_LOG
-scripts/sign-release --rehearse release "$version" "$zip"
+TMPDIR="$work/tmp" scripts/sign-release --rehearse release "$version" "$zip"
 export DISPLAY16X_SIGNING_LOG="$work/signing.log"
+expect_detached "the rehearsed release"
 
 # Runs scripts/sign-release (or another copy of it, SCRIPT) to notarize a copy of the build,
 # rehearsed, with Apple's answer made up as PICK, and keeps what it printed.
@@ -75,8 +99,9 @@ rehearse_notarize() {
     rm -rf "$work/notarize"
     mkdir -p "$work/notarize"
     ditto -x -k "$zip" "$work/notarize"
-    DISPLAY16X_REHEARSAL_NOTARY="$pick" "$script" --rehearse notarize "$work/notarize/Display 16X.app" \
+    DISPLAY16X_REHEARSAL_NOTARY="$pick" TMPDIR="$work/tmp" "$script" --rehearse notarize "$work/notarize/Display 16X.app" \
         > "$work/printed.txt" 2>&1 || code=$?
+    expect_detached "notarize, rehearsed with the answer $pick"
     return "$code"
 }
 
@@ -104,12 +129,25 @@ expect_stop() {
 }
 
 say "Notarization, rehearsed with each answer Apple can give:"
+# The notarize mode goes through every step of a release but the download and the upload: the
+# app, the archive, then the disk image made from the stapled app, sent, stapled and checked.
 if rehearse_notarize scripts/sign-release accepted && grep -qx "Notarization accepted: yes" "$work/printed.txt" &&
-    grep -q '^Archive: ' "$work/printed.txt"; then
-    say "As expected, an accepted answer goes on to the ticket, the archive and its check."
+    grep -q '^Archive: ' "$work/printed.txt" &&
+    grep -qx "Notarization of the disk image accepted: yes" "$work/printed.txt" &&
+    grep -qx "Disk image holds the app and the Applications link only: yes" "$work/printed.txt" &&
+    grep -q '^Disk image: .*/display16x-[0-9.]*-macos-arm64\.dmg$' "$work/printed.txt" &&
+    grep -qx "Nothing was uploaded to GitHub." "$work/printed.txt" &&
+    ! grep -q '^Not detached' "$work/printed.txt"; then
+    say "As expected, an accepted answer goes on to the ticket, the archive and the disk image, and nothing is uploaded."
 else
-    say "test-signing: an accepted answer did not go on to the archive"
+    say "test-signing: an accepted answer did not go on to the archive and the disk image"
     sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+fi
+rehearse_notarize scripts/sign-release image-invalid || true
+expect_stop "the disk image refused, after the app was accepted" "Apple did not accept the disk image." "Notarization of the disk image accepted"
+if grep -q '^Disk image: ' "$work/printed.txt"; then
+    say "test-signing: the disk image refused: it went on to name a disk image"
     problems=$(( problems + 1 ))
 fi
 rehearse_notarize scripts/sign-release invalid || true
@@ -364,6 +402,152 @@ else
     say "As expected, an ad hoc app fails the Developer ID requirement."
 fi
 
+say "Disk images the check must refuse:"
+# An image made as scripts/sign-release makes one, signed ad hoc as its rehearsal signs one,
+# from a folder that holds a copy of the signed app at $app and a link to /Applications. EXTRA
+# names what to change in the folder first: nothing, an extra entry or another link.
+image_of() {
+    local image="$1" extra="${2:-}" folder="$work/image-folder"
+    rm -rf "$folder" "$image"
+    mkdir -p "$folder"
+    ditto --norsrc --noextattr --noacl "$app" "$folder/Display 16X.app"
+    case "$extra" in
+        extra-entry) ln -s /Applications "$folder/Applications"; cp "$work/marker" "$folder/Install" ;;
+        other-link) ln -s /tmp "$folder/Applications" ;;
+        *) ln -s /Applications "$folder/Applications" ;;
+    esac
+    hdiutil create -quiet -srcfolder "$folder" -volname "Display 16X" -fs APFS -format UDZO -o "$image"
+    codesign --sign - --timestamp=none --identifier com.16xbrains.macdisplay16x.dmg "$image" 2>> "$DISPLAY16X_SIGNING_LOG"
+}
+
+# Runs the check on a disk image, with FLAGS, and keeps its answers; the status is the check's.
+image_answers() {
+    TMPDIR="$work/tmp" scripts/check-signed-archive --image "$@" > "$work/answers.txt" 2>&1
+}
+
+# The check must stop with "<question>: no", and leave no image attached.
+expect_image_no() {
+    local label="$1" question="$2"; shift 2
+    if image_answers "$@"; then
+        say "test-signing: $label: the check passed, and it must not"
+        problems=$(( problems + 1 ))
+    elif ! grep -qx "$question: no" "$work/answers.txt"; then
+        say "test-signing: $label: no \"$question: no\" answer"
+        sed 's/^/  /' "$work/answers.txt"
+        problems=$(( problems + 1 ))
+    else
+        say "As expected, no for $label."
+    fi
+    expect_detached "$label"
+}
+
+images="$work/images"
+mkdir -p "$images"
+
+# Another app on the image: its command line tool is the marker program, which must not run.
+signed_copy "$app"
+cp "$work/marker" "$tool"
+codesign --force --sign - --options runtime --timestamp=none \
+    --identifier com.16xbrains.macdisplay16x.display16x "$tool" 2>> "$DISPLAY16X_SIGNING_LOG"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+image_of "$images/other-app.dmg"
+export DISPLAY16X_TEST_MARKER="$work/ran"
+rm -f "$DISPLAY16X_TEST_MARKER"
+expect_image_no "a disk image with another app" "Same build as GitHub's, apart from the signatures" --rehearsal "$images/other-app.dmg" "$zip"
+if [[ -e "$DISPLAY16X_TEST_MARKER" ]]; then
+    say "test-signing: a disk image with another app: the check ran its tool, and it must not"
+    problems=$(( problems + 1 ))
+else
+    say "As expected, the check did not run the other app's tool."
+fi
+unset DISPLAY16X_TEST_MARKER
+
+signed_copy "$app"
+plutil -replace CFBundleVersion -string 1 "$app/Contents/Info.plist"
+codesign --force --sign - --options runtime --timestamp=none "$app" 2>> "$DISPLAY16X_SIGNING_LOG"
+image_of "$images/changed-file.dmg"
+expect_image_no "a disk image with a changed file in the app" "Same build as GitHub's, apart from the signatures" --rehearsal "$images/changed-file.dmg" "$zip"
+
+signed_copy "$app"
+image_of "$images/extra-entry.dmg" extra-entry
+expect_image_no "a disk image with an extra executable beside the app" "Disk image holds the app and the Applications link only" --rehearsal "$images/extra-entry.dmg" "$zip"
+if ! grep -qx "The disk image's volume holds: Applications, Display 16X.app, Install" "$work/answers.txt"; then
+    say "test-signing: a disk image with an extra executable beside the app: the check did not name what the volume holds"
+    problems=$(( problems + 1 ))
+fi
+
+image_of "$images/other-link.dmg" other-link
+expect_image_no "a disk image whose link does not point to /Applications" "Disk image holds the app and the Applications link only" --rehearsal "$images/other-link.dmg" "$zip"
+
+# The image as the release makes it, in a rehearsal: good. Asked as a release's image must
+# be, it has no ticket. stapler finds that on the image itself; syspolicy_check is not asked,
+# since the app on it has no Developer ID signature.
+image_of "$images/good.dmg"
+expect_image_no "a disk image with no ticket where it must have one" "Disk image ticket stapled" "$images/good.dmg" "$zip"
+
+# One changed byte in the middle of the image: its checksum no longer matches.
+cp "$images/good.dmg" "$images/damaged.dmg"
+middle=$(( $(stat -f %z "$images/damaged.dmg") / 2 ))
+printf '\x5a' | dd of="$images/damaged.dmg" bs=1 seek="$middle" count=1 conv=notrunc 2>/dev/null
+expect_image_no "a damaged disk image" "Disk image is intact" --rehearsal "$images/damaged.dmg" "$zip"
+if grep -q '^Disk image holds' "$work/answers.txt"; then
+    say "test-signing: a damaged disk image: it was mounted, and it must not be"
+    problems=$(( problems + 1 ))
+fi
+
+say "Disk images detached on every way out:"
+# A copy of the check that stops right after it has mounted the image: on an error of its own,
+# and on an interruption. The guard must detach the image in both.
+mkdir -p "$work/check-copy/scripts"
+for file in scripts/*(N); do
+    [[ "${file:t}" == check-signed-archive ]] && continue
+    mkdir -p "$work/check-copy/${file:h}"
+    ln -s "$ROOT/$file" "$work/check-copy/$file"
+done
+stop_case() {
+    local label="$1" stop="$2" failed="$3" code=0
+    sed "/^ *signing_attach \"\$copy\" \"\$volume\"/a\\
+$stop
+" scripts/check-signed-archive > "$work/check-copy/scripts/check-signed-archive"
+    chmod +x "$work/check-copy/scripts/check-signed-archive"
+    if ! grep -qxF "$stop" "$work/check-copy/scripts/check-signed-archive"; then
+        say "test-signing: $label: the stop could not be put into a copy of the check"
+        problems=$(( problems + 1 ))
+        return
+    fi
+    TMPDIR="$work/tmp" "$work/check-copy/scripts/check-signed-archive" --image --rehearsal "$images/good.dmg" "$zip" \
+        > "$work/printed.txt" 2>&1 || code=$?
+    if (( code == 0 )); then
+        say "test-signing: $label: the check passed, and it must not"
+        problems=$(( problems + 1 ))
+    elif [[ "$(grep -c '^FAILED' "$work/printed.txt")" != 1 ]] || ! grep -q "^FAILED: $failed" "$work/printed.txt"; then
+        say "test-signing: $label: not one FAILED line saying \"$failed\""
+        sed 's/^/  /' "$work/printed.txt"
+        problems=$(( problems + 1 ))
+    else
+        say "As expected, $label ends with one FAILED line."
+    fi
+    expect_detached "$label"
+}
+stop_case "an error of the check's own after mounting" 'local status; status=x # a deliberate stop' \
+    "The check stopped on an error of its own, not on one of its answers."
+stop_case "an interruption after mounting" 'zmodload zsh/system; kill -INT "$sysparams[pid]"; sleep 5 # a deliberate stop' \
+    "The check was interrupted."
+
+# An image another run left attached is neither in the way nor touched.
+mkdir -p "$work/left-by-another-run"
+hdiutil attach -quiet -readonly -nobrowse -noautoopen -noverify -mountpoint "$work/left-by-another-run" "$images/good.dmg"
+if image_answers --rehearsal "$images/good.dmg" "$zip" &&
+    [[ "$(left_attached)" == "$work/left-by-another-run" ]]; then
+    say "As expected, an image left attached by another run is neither in the way nor touched."
+else
+    say "test-signing: an image left attached by another run: the check failed, or changed what was attached"
+    sed 's/^/  /' "$work/answers.txt"
+    problems=$(( problems + 1 ))
+fi
+signing_detach "$work/left-by-another-run" || true
+expect_detached "the image left by another run, detached by this test"
+
 say "A case the check must accept:"
 # A larger signature than ad hoc, such as a Developer ID one with its certificates, can make
 # codesign grow the __LINKEDIT segment. The check allows that and nothing else.
@@ -378,6 +562,14 @@ else
     sed 's/^/  /' "$work/answers.txt"
     problems=$(( problems + 1 ))
 fi
+if image_answers --rehearsal "$images/good.dmg" "$zip"; then
+    say "As expected, yes for a disk image made as the release makes it."
+else
+    say "test-signing: a disk image made as the release makes it: the check refused it"
+    sed 's/^/  /' "$work/answers.txt"
+    problems=$(( problems + 1 ))
+fi
+expect_detached "a disk image made as the release makes it"
 
 after_runs=(dist/sign-release/*(N))
 for run in ${after_runs:|before_runs}; do
