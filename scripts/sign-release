@@ -6,7 +6,11 @@
 #   scripts/sign-release sign [APP]        sign a local build (dist/Display 16X.app by
 #                                          default); nothing is sent anywhere
 #   scripts/sign-release notarize [APP]    sign a local build, have Apple notarize it, staple
-#                                          the ticket and archive it; nothing goes to GitHub
+#                                          the ticket and archive it, then make the disk image
+#                                          from it and sign, notarize, staple and check that:
+#                                          every step of a release but the download and the
+#                                          upload, so a change to them is tried before a tag;
+#                                          nothing goes to GitHub
 #   scripts/sign-release release X.Y.Z     download GitHub's build of the tag vX.Y.Z, sign,
 #                                          notarize and staple it, archive it again, check it,
 #                                          make the disk image from it, sign, notarize, staple
@@ -47,6 +51,11 @@ usage() {
     print -u2 "usage: scripts/sign-release [--rehearse] sign|notarize [APP]"
     print -u2 "       scripts/sign-release [--rehearse] release X.Y.Z [ZIP, with --rehearse only]"
     print -u2 "       scripts/sign-release --self-test"
+    print -u2 "  sign      sign a local build and answer the questions; nothing is sent anywhere"
+    print -u2 "  notarize  every step of a release on a local build, the disk image included, but the"
+    print -u2 "            download and the upload; nothing goes to GitHub"
+    print -u2 "  release   the same on GitHub's build of vX.Y.Z, then stage the archive and the disk"
+    print -u2 "            image on a draft release"
     exit 2
 }
 
@@ -210,7 +219,8 @@ check() {
 # Only the three calls to Apple, apple_submit, apple_log and apple_staple, differ in a
 # rehearsal: there, made-up answers from scripts/fixtures/notary stand in for Apple's, and
 # DISPLAY16X_REHEARSAL_NOTARY picks which (accepted by default; invalid, in-progress,
-# unreadable or disagree), so every other line runs here and in CI. A real run never reads it.
+# unreadable or disagree for both submissions, or image-invalid, the app accepted and the disk
+# image refused), so every other line runs here and in CI. A real run never reads it.
 
 # What had been sent to Apple, one of these fixed sentences, for a FAILED line.
 SENT_TO_APPLE="Nothing had been sent to Apple."
@@ -225,9 +235,9 @@ sent_to_apple() {
 # which Apple's log was fetched. Apple's pages show them only in notarytool's normal output
 # ("id:", "status: Accepted"); notarytool(1) names the statuses Accepted, Invalid and Rejected.
 apple_submit() {
-    local submission="$1" file="$2" sending="$3"
+    local submission="$1" file="$2" sending="$3" what="$4"
     if [[ -n "$rehearse" ]]; then
-        rehearsal_fixture submit > "$file"
+        rehearsal_fixture submit "$what" > "$file"
         return
     fi
     sent_to_apple "$sending"
@@ -238,9 +248,9 @@ apple_submit() {
 # Apple's log of a finished submission, as JSON, into FILE. Its shape, with "status", is in
 # Apple's "Customizing the notarization workflow".
 apple_log() {
-    local id="$1" file="$2"
+    local id="$1" file="$2" what="$3"
     if [[ -n "$rehearse" ]]; then
-        rehearsal_fixture log > "$file"
+        rehearsal_fixture log "$what" > "$file"
         return
     fi
     quiet xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" "$file"
@@ -254,11 +264,15 @@ apple_staple() {
     quiet xcrun stapler staple "$1"
 }
 
-# The made-up answer a rehearsal uses in place of Apple's. A part with no file is an answer
-# Apple would not give, such as the log of a submission still in progress.
+# The made-up answer a rehearsal uses in place of Apple's, for the submission of WHAT (app or
+# image). A part with no file is an answer Apple would not give, such as the log of a
+# submission still in progress.
 rehearsal_fixture() {
-    local part="$1" pick submit log
+    local part="$1" what="${2:-app}" pick submit log
     pick="${DISPLAY16X_REHEARSAL_NOTARY:-accepted}"
+    if [[ "$pick" == image-invalid ]]; then
+        [[ "$what" == image ]] && pick=invalid || pick=accepted
+    fi
     case "$pick" in
         accepted)    submit=submit-accepted log=log-accepted ;;
         invalid)     submit=submit-invalid log=log-invalid ;;
@@ -340,13 +354,13 @@ notarize() {
         say "Sending it, then waiting for Apple's answer, which can take a few minutes."
     fi
     note "notarytool submit of $thing (its answer follows)"
-    apple_submit "$submission" "$submitted" "$may_have" || note "notarytool submit ended with an error"
+    apple_submit "$submission" "$submitted" "$may_have" "$what" || note "notarytool submit ended with an error"
     cat "$submitted" >> "$SIGNING_LOG" 2>/dev/null || true
     read_notary_answer "$submitted"
     if [[ -n "$NOTARY_ID" ]]; then
         [[ -z "$rehearse" ]] && sent_to_apple "$sent"
         note "notarytool log (Apple's log follows)"
-        if apple_log "$NOTARY_ID" "$logged" && [[ -s "$logged" ]]; then
+        if apple_log "$NOTARY_ID" "$logged" "$what" && [[ -s "$logged" ]]; then
             cat "$logged" >> "$SIGNING_LOG"
             log_state="$(json_value status "$logged")"
         else
@@ -616,8 +630,8 @@ chmod 700 "$work"
 # not one of the script's own reported ones still ends with a FAILED line.
 main() {
     say "Display 16X: $mode$([[ -n "$rehearse" ]] && print -n ', rehearsal: ad hoc with the hardened runtime')"
-    if [[ -n "$rehearse" && "${DISPLAY16X_REHEARSAL_NOTARY:-accepted}" != (accepted|invalid|in-progress|unreadable|disagree) ]]; then
-        fail "DISPLAY16X_REHEARSAL_NOTARY is not one of accepted, invalid, in-progress, unreadable, disagree."
+    if [[ -n "$rehearse" && "${DISPLAY16X_REHEARSAL_NOTARY:-accepted}" != (accepted|invalid|in-progress|unreadable|disagree|image-invalid) ]]; then
+        fail "DISPLAY16X_REHEARSAL_NOTARY is not one of accepted, invalid, in-progress, unreadable, disagree, image-invalid."
     fi
 
     if [[ -z "$rehearse" ]]; then
@@ -681,13 +695,6 @@ main() {
     say "Checking the archive as users get it."
     check "$zip" "$built_input"
 
-    if [[ "$mode" == notarize ]]; then
-        say "Archive: $zip"
-        say "Nothing was uploaded to GitHub."
-        say "Tool output: $(signing_shown_log)"
-        exit 0
-    fi
-
     # The disk image, from the same stapled app as the archive.
     image="$work/out/display16x-$version-macos-arm64.dmg"
     say "Making the disk image from the stapled app."
@@ -699,6 +706,14 @@ main() {
     say "Checking the disk image as users get it."
     check "$image" "$built_input" --image
     (cd "${image:h}" && shasum -a 256 "${image:t}" > "${image:t}.sha256") || fail "shasum could not write the disk image's SHA-256 file."
+
+    if [[ "$mode" == notarize ]]; then
+        say "Archive: $zip"
+        say "Disk image: $image"
+        say "Nothing was uploaded to GitHub."
+        say "Tool output: $(signing_shown_log)"
+        exit 0
+    fi
 
     if [[ -n "$rehearse" ]]; then
         say "Rehearsal: nothing is uploaded. The archive is $zip"

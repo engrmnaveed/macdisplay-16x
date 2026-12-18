@@ -59,6 +59,14 @@ Once the pull request is merged, and once a build of that commit, or of code tha
 scripts/tag-release 0.6.0 --push
 ```
 
+**When the release changes the signing flow,** such as 0.5.5, the first with a disk image, the owner tries the new steps first, on a local build, before the tag is pushed: once a tag is pushed, the release can only go forward. `scripts/sign-release notarize` runs every step of a release but the download and the upload, the disk image included, and uploads nothing ([On the owner's Mac](#on-the-owners-mac), step 4, says how). The trial is clean when:
+
+- every answer line says yes, or `not checked (not notarized yet)` for a ticket before its notarization, and both `Notarization accepted: yes` and `Notarization of the disk image accepted: yes` are there;
+- no line starts with `Not detached:`;
+- the trial's disk image, named on the `Disk image:` line, opened in Finder, holds **Display 16X** and the link to **Applications**, and nothing else. Eject it again. It was made on this Mac, so it carries no quarantine attribute, and opening it shows nothing of what Gatekeeper does with a downloaded copy.
+
+Tag only after a clean trial. For 0.5.4, the trial was what found the stop on `status` before any tag existed.
+
 It fetches `origin/main` and tags its tip only when that commit holds the version in `scripts/release-version`, a `## 0.6.0` section in the changelog, and a passing **Build, test and package** check, when the tag does not exist yet, and when the `release` environment has `HOMEBREW_TAP_DEPLOY_KEY`, without which Publish would stop. Reading an environment's secret names needs administrator access; without it the script says so and leaves the check to Publish. Without `--push` it makes the tag and prints the command that pushes it. It changes nothing in the working tree, so it can run from any checkout. The tag ruleset lets only the repository's administrators create a `v*` tag. With `tag.gpgSign` set in git, the tag is signed.
 
 ## 3. Sign GitHub's build
@@ -216,7 +224,7 @@ These are the owner's own steps, in his own Terminal and in Apple's own dialogs.
    scripts/sign-release notarize
    ```
 
-   `sign` signs a copy and answers the questions; nothing leaves the Mac. `notarize` does the same, asks, sends it to Apple, staples the ticket and archives it in `dist/sign-release/`; nothing goes to GitHub. Every line should say yes.
+   `sign` signs a copy and answers the questions; nothing leaves the Mac. `notarize` goes through every step of a release but the download and the upload, in `dist/sign-release/`: it signs a copy, asks, sends it to Apple, staples the ticket and archives it, then makes the disk image from the stapled app, signs it, asks again, sends it, staples its ticket and checks it as a download. It ends with the `Archive:` and `Disk image:` lines and "Nothing was uploaded to GitHub." A no to the disk image's question ends it with the same sentence as in a release. Every line should say yes. Before a release that changes the signing flow, this is the trial [step 2](#2-tag-the-merged-version) asks for.
 
 ### On GitHub
 
@@ -254,12 +262,12 @@ scripts/sign-release --rehearse release 0.6.0 dist/display16x-0.6.0-macos-arm64.
 scripts/test-signing
 ```
 
-In a rehearsal, made-up answers in the shape of notarytool's stand in for Apple's ([scripts/fixtures/notary](../scripts/fixtures/notary)), so every line of notarization but the three calls to Apple runs: reading the answer and Apple's log, the answer's line, and what follows stapling. `DISPLAY16X_REHEARSAL_NOTARY` picks the answer: `accepted` (the default), `invalid`, `in-progress`, `unreadable`, or `disagree`, an accepted answer whose log says Invalid. A real run never reads it.
+In a rehearsal, made-up answers in the shape of notarytool's stand in for Apple's ([scripts/fixtures/notary](../scripts/fixtures/notary)), so every line of notarization but the three calls to Apple runs: reading the answer and Apple's log, the answer's line, and what follows stapling. `DISPLAY16X_REHEARSAL_NOTARY` picks the answer for both submissions: `accepted` (the default), `invalid`, `in-progress`, `unreadable`, or `disagree`, an accepted answer whose log says Invalid; or `image-invalid`, the app accepted and the disk image refused. A real run never reads it.
 
 `test-signing`, which CI runs on every build:
 
 - runs the self-test and the rehearsed release;
-- rehearses notarization with each made-up answer, and makes sure only an accepted one goes on to an archive;
+- rehearses `notarize` with each made-up answer, and makes sure only an accepted one goes on to the archive and the disk image, that it uploads nothing and leaves no image attached, and that a refused disk image stops it after the app was accepted;
 - checks that no script sets a name zsh already has, such as `status`, `path` or `commands`, from a fixed list ([scripts/fixtures/zsh-parameters.txt](../scripts/fixtures/zsh-parameters.txt)) so the answer does not depend on who runs it; `IFS` and the locale names may be set for one command, as in `LC_ALL=C sort`;
 - checks that a stop the scripts do not report themselves ends with one FAILED line, including the first signed run's own bug put back into a copy of the script;
 - makes sure the check says no to a changed file, a changed executable, get-task-allow, no hardened runtime and AppleDouble files, and yes to a larger signature;
@@ -273,7 +281,7 @@ The first release signed this way, 0.5.4, ran every other step for the first tim
 Still to be seen:
 
 - with two certificates of the team, choosing between them with `security find-certificate` and `openssl`;
-- for the disk image, first in 0.5.5's own run: signing it with the Developer ID and a secure timestamp, Apple's answer to it, stapling its ticket, `stapler validate` on it, and `syspolicy_check` on the app on a mounted image; then in Publish, the image's check on a GitHub runner, the attestation of both files, and the published image; and last, the owner opening the downloaded image from the release page, dragging the app to Applications and opening it with no **Open Anyway** step.
+- for the disk image, first in the owner's trial of `scripts/sign-release notarize` on a local build before 0.5.5 is tagged, then in 0.5.5's own run: signing it with the Developer ID and a secure timestamp, Apple's answer to it, stapling its ticket, `stapler validate` on it, and `syspolicy_check` on the app on a mounted image; then in Publish, the image's check on a GitHub runner, the attestation of both files, and the published image; and last, the owner opening the downloaded image from the release page, dragging the app to Applications and opening it with no **Open Anyway** step.
 
 ## Signing material stays out
 

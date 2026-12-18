@@ -99,8 +99,9 @@ rehearse_notarize() {
     rm -rf "$work/notarize"
     mkdir -p "$work/notarize"
     ditto -x -k "$zip" "$work/notarize"
-    DISPLAY16X_REHEARSAL_NOTARY="$pick" "$script" --rehearse notarize "$work/notarize/Display 16X.app" \
+    DISPLAY16X_REHEARSAL_NOTARY="$pick" TMPDIR="$work/tmp" "$script" --rehearse notarize "$work/notarize/Display 16X.app" \
         > "$work/printed.txt" 2>&1 || code=$?
+    expect_detached "notarize, rehearsed with the answer $pick"
     return "$code"
 }
 
@@ -128,12 +129,25 @@ expect_stop() {
 }
 
 say "Notarization, rehearsed with each answer Apple can give:"
+# The notarize mode goes through every step of a release but the download and the upload: the
+# app, the archive, then the disk image made from the stapled app, sent, stapled and checked.
 if rehearse_notarize scripts/sign-release accepted && grep -qx "Notarization accepted: yes" "$work/printed.txt" &&
-    grep -q '^Archive: ' "$work/printed.txt"; then
-    say "As expected, an accepted answer goes on to the ticket, the archive and its check."
+    grep -q '^Archive: ' "$work/printed.txt" &&
+    grep -qx "Notarization of the disk image accepted: yes" "$work/printed.txt" &&
+    grep -qx "Disk image holds the app and the Applications link only: yes" "$work/printed.txt" &&
+    grep -q '^Disk image: .*/display16x-[0-9.]*-macos-arm64\.dmg$' "$work/printed.txt" &&
+    grep -qx "Nothing was uploaded to GitHub." "$work/printed.txt" &&
+    ! grep -q '^Not detached' "$work/printed.txt"; then
+    say "As expected, an accepted answer goes on to the ticket, the archive and the disk image, and nothing is uploaded."
 else
-    say "test-signing: an accepted answer did not go on to the archive"
+    say "test-signing: an accepted answer did not go on to the archive and the disk image"
     sed 's/^/  /' "$work/printed.txt"
+    problems=$(( problems + 1 ))
+fi
+rehearse_notarize scripts/sign-release image-invalid || true
+expect_stop "the disk image refused, after the app was accepted" "Apple did not accept the disk image." "Notarization of the disk image accepted"
+if grep -q '^Disk image: ' "$work/printed.txt"; then
+    say "test-signing: the disk image refused: it went on to name a disk image"
     problems=$(( problems + 1 ))
 fi
 rehearse_notarize scripts/sign-release invalid || true

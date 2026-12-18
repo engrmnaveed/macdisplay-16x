@@ -1238,7 +1238,7 @@ The owner asked for a disk image beside the ZIP, from 0.5.5. Before building it,
 
 **Why the parent detaches.** With the guard's detaching taken out of a copy of the scripts, a check that stopped on an error of its own right after mounting left its image attached, and its work folder could not be removed, its files being on a read-only volume. With the guard as it is, `scripts/test-signing` finds nothing attached after such a stop, after an interruption, or after any refusal.
 
-**Not yet seen:** a disk image signed with the Developer ID and a secure timestamp, Apple's answer to one, its stapled ticket, `syspolicy_check` on the app on a mounted image, and what a person sees when opening the downloaded image. The first is 0.5.5's own release run.
+**Not yet seen:** a disk image signed with the Developer ID and a secure timestamp, Apple's answer to one, its stapled ticket, `syspolicy_check` on the app on a mounted image, and what a person sees when opening the downloaded image. The first to reach all but the last is the owner's trial of `scripts/sign-release notarize` on a local build, before 0.5.5 is tagged.
 
 ## Running the probes
 

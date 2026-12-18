@@ -12,7 +12,7 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 - **Two submissions to Apple per release.** The app is notarized and stapled first, for the ZIP, and the image is made from that stapled app, then signed, notarized and stapled itself. Apple advises notarizing only the outermost container, but then the app on the image would have no ticket of its own, and a ZIP cannot be stapled. So a copy dragged out of the image carries its ticket, as the app from the ZIP does.
 - **An ad hoc release has no disk image.** It would hold the same app as the ZIP, not notarized and needing the same Open Anyway step, built in a path only a fork would use.
 - **A disk image is never the same bytes twice**, even from the same app, so a check compares what it holds, never the file. Its root holds the app and a link to Applications, and nothing else.
-- **Not seen yet:** everything about a Developer ID image, from its signature to Apple's answer, its ticket and what Gatekeeper says when a person opens it. 0.5.5's own run is the first.
+- **Not seen yet:** everything about a Developer ID image, from its signature to Apple's answer, its ticket and what Gatekeeper says when a person opens it. The owner tries all but the last with `scripts/sign-release notarize` on a local build before 0.5.5 is tagged: a release that changes the signing flow is tried before its tag, as 0.5.4's was.
 
 ## 18 December 2026 · 0.5.4 released, signed with the Developer ID and notarized
 
