@@ -6,6 +6,12 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · The disk image tried on the owner's Mac, before 0.5.5 is tagged
+
+- **The trial ran clean.** On the owner's Mac, on a local build of 0.5.4, `scripts/sign-release notarize` went through every step of a release but the download and the upload. Apple accepted the app and then the disk image made from it; both carry their tickets; every answer about the image and about the app on it was yes, Gatekeeper's included. Nothing was uploaded, and no image was left attached.
+- **So a release can carry a notarized disk image as designed:** two submissions to Apple, the app first, then the image, each with a ticket of its own.
+- **Not seen yet:** the image opened in Finder, the first launch of a copy downloaded from the release page, and the image's steps in Publish, which 0.5.5's own run is the first to reach. GitHub's runner has an older macOS (26.7.3) than the owner's Mac, so Gatekeeper's answer about an app on a mounted image is still to be seen there.
+
 ## 18 December 2026 · One address for the newest disk image, from 0.5.5
 
 - **The owner's decision:** each release also carries its disk image under a name without the version, `display16x-macos-arm64.dmg`, so that one address always downloads the newest one, for a download button on the studio's page that never has to be edited. No such name for the ZIP, and the cask does not use it.
