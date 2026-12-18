@@ -67,7 +67,10 @@ Settings come first; then each scene starts with one of the words in the second 
 | `thumbnail-background FILE` | A picture behind the thumbnail, such as an SVG drawn for it |
 | `fade SECONDS` | The crossfade between scenes; 0.4 unless given |
 | `color NAME #RRGGBB` | The look: `background` (one color, or two for a gradient), `glow` (`#00000000` for none), `surface`, `line`, `text`, `muted`, `accent`, `fault`, `caption` (the band behind captions). Eight digits give an alpha |
-| `font FAMILY` | The family for words, such as `Avenir Next`; the system font when it is not installed |
+| `font-file FILE` | A font from the repository, `.ttf` or `.otf`, one line a file; its family can then be named below and in the SVGs (see below) |
+| `font FAMILY` | The family for all words, such as `Avenir Next`; the system font when there is none by that name |
+| `font-headline`, `font-text`, `font-label FAMILY [WEIGHT]` | The family, and a weight from 100 to 900, for one role, over `font` (see below) |
+| `background-picture FILE` | A picture behind every scene, in place of the background colors and the glow, such as a fine grid in an SVG: 3840 × 2160 pixels, or 2160 × 3840 for a vertical video |
 | `icon FILE` | The icon on title cards, the thumbnail and beside `brand`; `none` for none. The app's icon unless given |
 
 | Scenes | |
@@ -112,10 +115,40 @@ run with the reason.
   on the journey's diagrams), so `sips` is a fair preview; the kept PNG is the exact one. On top of that it may use a `<style>`
   sheet, classes and `style` attributes, the system font (`font-family: system-ui` or
   `-apple-system`) with `font-weight`, fonts by family or full name (`Helvetica`, `Avenir Next`,
-  `Avenir Next Demi Bold`), `fill` on a `tspan`, and markers. It may not load anything outside
-  itself: an `<image>` that names a file, a web font, a link. A family named `SF Pro Display` is
-  not found; use `system-ui`. Leave out a background to let the video's show.
+  `Avenir Next Demi Bold`) or from a `font-file`, `fill` on a `tspan`, and markers. It may not load
+  anything outside itself: an `<image>` that names a file, a web font, a link. A family named
+  `SF Pro Display` is not found; use `system-ui`. Leave out a background to let the video's show.
 - **PNG and JPEG** are drawn as they are, at two pixels a point.
+
+### Fonts
+
+A scene list can bring its own fonts and give each role a family:
+
+```
+font-file docs/video/journey/fonts/SpaceGrotesk.ttf
+font-file docs/video/journey/fonts/InterVariable.ttf
+font-headline Space Grotesk
+font-text Inter Variable 400
+```
+
+- **The file** must lie in the repository and be tracked by git, as a picture must. It is read for
+  that run only: the tool downloads nothing, installs nothing, and no other app sees the font.
+- **The family** is the name inside the file, which can differ from the file's (`InterVariable.ttf`
+  holds `Inter Variable`). A family in no `font-file` and not installed gives a warning and the
+  system font.
+- **The roles:** `font-headline` is for titles, headlines, figures, the brand and the thumbnail's
+  words; `font-label` for the small words above a headline or a quote, dates, stamps and the end
+  card's address; `font-text` for everything else. Code stays in the system's monospaced font.
+- **The weight** named is the weight drawn, for all words of that role; any from the lightest to the
+  heaviest of a variable font, or one a fixed font has. A weight the family does not have stops the
+  run and lists the ones it has. Without a weight, words keep the tool's
+  own: headlines bold, figures heavier, text medium.
+- **In an SVG,** name the family as usual (`font-family: 'Space Grotesk'; font-weight: 700`). The tool
+  puts the files the SVG names into the page WebKit draws, because WebKit does not see a font that
+  only the tool has loaded. `sips` and a browser do not have the font, so there the SVG shows its
+  fallback; the kept PNG in `renders/video/NAME/pictures/` is the exact one.
+- **The licence of a font file is yours to check,** as for a voice model: whether it may stand in a
+  public repository and be drawn in a published video. Keep the licence beside the file.
 
 `scripts/video/example.video` uses every kind of scene, with `example-diagram.svg`:
 `scripts/video/make-video scripts/video/example.video --storyboard` is the quick check that

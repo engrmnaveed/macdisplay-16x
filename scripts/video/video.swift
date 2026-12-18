@@ -125,11 +125,113 @@ func measure(_ text: NSAttributedString, width: CGFloat) -> CGSize {
     return CGSize(width: ceil(box.width), height: ceil(box.height))
 }
 
-/// The family set with `font` in the scene list; empty for the system's.
-var textFamily = ""
+/// What words are for. Each can have a family, and a weight, of its own.
+enum Role: String, CaseIterable { case headline, text, label }
 
-func textFont(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
-    if !textFamily.isEmpty {
+/// The fonts the scene list names. One that comes from a file in the repository is read for
+/// this run only: nothing is installed or registered, so no other app sees it.
+enum Fonts {
+    struct File {
+        var family: String
+        var base: CTFontDescriptor
+        var data: Data
+        var weight: ClosedRange<Int>     // a variable font's range; one weight otherwise
+        var optical: ClosedRange<CGFloat>?
+    }
+
+    static var files: [File] = []
+    /// The family of a role, and the weight the scene list names for it, if any.
+    static var faces: [Role: (family: String, weight: Int?)] = [:]
+    static let weights: [(NSFont.Weight, Int)] = [(.black, 900), (.heavy, 800), (.bold, 700), (.semibold, 600), (.medium, 500), (.regular, 400), (.light, 300)]
+
+    static func load(_ path: String, line: Int) {
+        let relative = Renders.checkTracked(path, kind: "font")
+        guard [".ttf", ".otf"].contains(where: { relative.lowercased().hasSuffix($0) }) else { fail("line \(line): a font file is a .ttf or .otf") }
+        let url = URL(fileURLWithPath: relative)
+        guard let data = try? Data(contentsOf: url), let base = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])?.first else {
+            fail("line \(line): cannot read the font \(relative)")
+        }
+        let font = CTFontCreateWithFontDescriptor(base, 20, nil)
+        let own = weightClass(font)
+        files.append(File(family: CTFontCopyFamilyName(font) as String, base: base, data: data,
+                          weight: axis(font, "wght").map { Int($0.lowerBound)...Int($0.upperBound) } ?? own...own, optical: axis(font, "opsz")))
+    }
+
+    static func tag(_ name: String) -> Int { name.utf8.reduce(0) { $0 << 8 | Int($1) } }
+
+    static func axis(_ font: CTFont, _ name: String) -> ClosedRange<CGFloat>? {
+        for axis in CTFontCopyVariationAxes(font) as? [[CFString: Any]] ?? [] where axis[kCTFontVariationAxisIdentifierKey] as? Int == tag(name) {
+            if let low = axis[kCTFontVariationAxisMinimumValueKey] as? CGFloat, let high = axis[kCTFontVariationAxisMaximumValueKey] as? CGFloat { return low...high }
+        }
+        return nil
+    }
+
+    /// The weight the font's own OS/2 table gives, 100 to 900.
+    static func weightClass(_ font: CTFont) -> Int {
+        guard let table = CTFontCopyTable(font, CTFontTableTag(tag("OS/2")), []) as Data?, table.count > 5 else { return 400 }
+        return Int(table[4]) << 8 | Int(table[5])
+    }
+
+    static func family(_ name: String) -> [File] { files.filter { $0.family.caseInsensitiveCompare(name) == .orderedSame } }
+
+    /// The weights an installed family has.
+    static func installed(_ name: String) -> [(weight: Int, name: String)] {
+        (NSFontManager.shared.availableMembers(ofFontFamily: name) ?? []).compactMap { member in
+            guard let face = member.first as? String, let traits = member.last as? Int, traits & Int(NSFontTraitMask.italicFontMask.rawValue) == 0, let font = NSFont(name: face, size: 20) else { return nil }
+            return (weightClass(font as CTFont), face)
+        }
+    }
+
+    /// Gives a role its family. A named weight the family does not have stops the run, so the
+    /// weight in the scene list is always the one drawn.
+    static func set(_ role: Role, _ name: String, weight: Int?) {
+        let own = family(name)
+        guard !own.isEmpty || NSFontManager.shared.availableMembers(ofFontFamily: name) != nil else {
+            return warn("the font family \(name) is in no font-file and not installed; the system font is used")
+        }
+        if let weight {
+            let ranges = own.isEmpty ? installed(name).map { $0.weight...$0.weight } : own.map(\.weight)
+            guard ranges.contains(where: { $0.contains(weight) }) else {
+                let list = Set(ranges).sorted { $0.lowerBound < $1.lowerBound }.map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound) to \($0.upperBound)" }
+                fail("\(name) has no weight \(weight); it has \(list.joined(separator: ", "))")
+            }
+        }
+        faces[role] = (name, weight)
+    }
+
+    /// The font for a role, or nil for the ways the tool had before: a family without a file or a named weight, or the system font.
+    static func font(_ role: Role, _ size: CGFloat, _ weight: NSFont.Weight) -> NSFont? {
+        guard let face = faces[role] else { return nil }
+        let own = family(face.family)
+        let wanted = face.weight ?? weights.first { weight.rawValue >= $0.0.rawValue - 0.01 }?.1 ?? 200
+        if own.isEmpty {
+            return face.weight.flatMap { named in installed(face.family).first { $0.weight == named } }.flatMap { NSFont(name: $0.name, size: size) }
+        }
+        func distance(_ file: File) -> Int { abs(min(max(wanted, file.weight.lowerBound), file.weight.upperBound) - wanted) }
+        let file = own.min { distance($0) < distance($1) }!
+        guard file.weight.count > 1 else { return CTFontCreateWithFontDescriptor(file.base, size, nil) as NSFont }
+        var values: [Int: CGFloat] = [tag("wght"): CGFloat(min(max(wanted, file.weight.lowerBound), file.weight.upperBound))]
+        if let optical = file.optical { values[tag("opsz")] = min(max(size, optical.lowerBound), optical.upperBound) }
+        let varied = CTFontDescriptorCreateCopyWithAttributes(file.base, [kCTFontVariationAttribute: values] as CFDictionary)
+        return CTFontCreateWithFontDescriptor(varied, size, nil) as NSFont
+    }
+
+    /// The font files an SVG names, by family.
+    static func named(in svg: String) -> [File] { files.filter { svg.contains($0.family) } }
+
+    /// WebKit draws in a process of its own, where a font registered here is not found; a font
+    /// in the page itself is. So the page carries the files the SVG names.
+    static func css(_ files: [File]) -> String {
+        files.map { file in
+            let range = file.weight.count > 1 ? "\(file.weight.lowerBound) \(file.weight.upperBound)" : "\(file.weight.lowerBound)"
+            return "@font-face{font-family:'\(file.family)';src:url(data:font/ttf;base64,\(file.data.base64EncodedString()));font-weight:\(range)}"
+        }.joined()
+    }
+}
+
+func textFont(_ size: CGFloat, _ weight: NSFont.Weight, _ role: Role) -> NSFont {
+    if let font = Fonts.font(role, size, weight) { return font }
+    if let textFamily = Fonts.faces[role]?.family {
         let steps: [(NSFont.Weight, Int)] = [(.black, 12), (.heavy, 11), (.bold, 9), (.semibold, 8), (.medium, 6), (.regular, 5), (.light, 4)]
         let wanted = steps.first(where: { weight.rawValue >= $0.0.rawValue - 0.01 })?.1 ?? 3
         if let font = NSFontManager.shared.font(withFamily: textFamily, traits: [], weight: wanted, size: size) { return font }
@@ -145,12 +247,12 @@ func hexColor(_ text: String) -> NSColor? {
     return color(UInt32(rgb), alpha)
 }
 
-func styled(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor, mono: Bool = false,
+func styled(_ text: String, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor, role: Role = .text, mono: Bool = false,
             align: NSTextAlignment = .left, kern: CGFloat = 0, lineHeight: CGFloat = 1.12, accent: NSColor? = nil) -> NSAttributedString {
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = align
     paragraph.lineHeightMultiple = lineHeight
-    let font = mono ? NSFont.monospacedSystemFont(ofSize: size, weight: weight) : textFont(size, weight)
+    let font = mono ? NSFont.monospacedSystemFont(ofSize: size, weight: weight) : textFont(size, weight, role)
     let result = NSMutableAttributedString()
     // *Words between stars* take the accent color.
     for (index, part) in text.components(separatedBy: "*").enumerated() {
@@ -207,7 +309,8 @@ struct Video {
     var thumbnailBackground = ""
     var fade = 0.4
     var colors: [String: [NSColor]] = [:]
-    var font = ""
+    var fonts: [(role: Role?, family: String, weight: Int?)] = []
+    var backgroundPicture = ""
     var icon = ""
     var scenes: [Scene] = []
     var directory = URL(fileURLWithPath: ".")
@@ -307,8 +410,20 @@ func parse(_ url: URL) -> Video {
         case "fade":
             guard let value = Double(rest) else { fail("line \(number): fade SECONDS") }
             video.fade = value
-        case "font":
-            video.font = rest
+        case "font-file":
+            Fonts.load(rest, line: number)
+        case "font", "font-headline", "font-text", "font-label":
+            // FAMILY [WEIGHT]: the weight is the last word, 100 to 900.
+            var family = words.map(String.init)
+            var weight: Int?
+            if key != "font", family.count > 1, let value = Int(family.last!), (1...1000).contains(value) {
+                weight = value
+                family.removeLast()
+            }
+            guard !family.isEmpty else { fail("line \(number): \(key) FAMILY\(key == "font" ? "" : " [WEIGHT]")") }
+            video.fonts.append((Role(rawValue: String(key.dropFirst(5))), family.joined(separator: " "), weight))
+        case "background-picture":
+            video.backgroundPicture = rest
         case "icon":
             video.icon = rest
         case "color":
@@ -400,13 +515,11 @@ func parse(_ url: URL) -> Video {
     }
     close()
     if video.scenes.isEmpty { fail("\(url.path) has no scenes") }
-    if !video.font.isEmpty {
-        if NSFontManager.shared.availableMembers(ofFontFamily: video.font) == nil {
-            warn("the font family \(video.font) is not installed; the system font is used")
-        } else {
-            textFamily = video.font
-        }
+    // `font` is for every role; a role's own line comes over it, wherever the two stand.
+    if let all = video.fonts.last(where: { $0.role == nil }) {
+        for role in Role.allCases where !video.fonts.contains(where: { $0.role == role }) { Fonts.set(role, all.family, weight: nil) }
     }
+    for font in video.fonts { if let role = font.role { Fonts.set(role, font.family, weight: font.weight) } }
     return video
 }
 
@@ -467,7 +580,10 @@ final class Renders {
         let relative = Renders.checkTracked(path)
         var image: CGImage
         if path.lowercased().hasSuffix(".svg") {
-            let kept = pictures?.appendingPathComponent(relative.replacingOccurrences(of: "/", with: "-") + ".png")
+            // Drawn again with another version of a font it names, too.
+            let fonts = Fonts.named(in: (try? String(contentsOfFile: path, encoding: .utf8)) ?? "")
+            let mark = fonts.isEmpty ? "" : "-" + SHA256.hash(data: fonts.reduce(Data()) { $0 + $1.data }).prefix(4).map { String(format: "%02x", $0) }.joined()
+            let kept = pictures?.appendingPathComponent(relative.replacingOccurrences(of: "/", with: "-") + mark + ".png")
             let changed = { (url: URL) in (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
             if let kept, FileManager.default.fileExists(atPath: kept.path), changed(kept) >= changed(URL(fileURLWithPath: path)) {
                 image = loadImage(kept.path)
@@ -488,11 +604,11 @@ final class Renders {
     /// A picture file must be in the repository and tracked by git (added counts), so that a
     /// video is made from the repository's files alone.
     @discardableResult
-    static func checkTracked(_ path: String) -> String {
+    static func checkTracked(_ path: String, kind: String = "picture") -> String {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).resolvingSymlinksInPath().path
         let full = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
-        guard full.hasPrefix(root + "/") else { fail("\(path) is outside the repository; a picture file must be in it") }
-        guard FileManager.default.fileExists(atPath: full) else { fail("no picture at \(path)") }
+        guard full.hasPrefix(root + "/") else { fail("\(path) is outside the repository; a \(kind) file must be in it") }
+        guard FileManager.default.fileExists(atPath: full) else { fail("no \(kind) at \(path)") }
         let relative = String(full.dropFirst(root.count + 1))
         guard run("git", ["ls-files", "--error-unmatch", "--", relative], quiet: true) == 0 else {
             fail("\(relative) is not tracked by git; add it first")
@@ -521,10 +637,19 @@ final class Renders {
         let page = SVGPage()
         web.navigationDelegate = page
         let style = "html,body{margin:0;padding:0;background:transparent;overflow:hidden}body>svg{display:block;width:\(Int(size.width))px;height:\(Int(size.height))px}"
-        web.loadHTMLString("<!doctype html><html><head><meta charset=\"utf-8\"><style>\(style)</style></head><body>\(text)</body></html>", baseURL: nil)
+        let fonts = Fonts.named(in: text)
+        web.loadHTMLString("<!doctype html><html><head><meta charset=\"utf-8\"><style>\(Fonts.css(fonts))\(style)</style></head><body>\(text)</body></html>", baseURL: nil)
         let deadline = Date().addingTimeInterval(30)
         while !page.done, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         guard page.done, !page.failed else { fail("WebKit did not draw \(path)") }
+        if !fonts.isEmpty {
+            var loaded: Bool?
+            web.callAsyncJavaScript("await Promise.all([...document.fonts].map(f => f.load())); await document.fonts.ready; return true", arguments: [:], in: nil, in: .page) { result in
+                if case .success = result { loaded = true } else { loaded = false }
+            }
+            while loaded == nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            guard loaded == true else { fail("WebKit could not read a font that \(path) names: \(fonts.map(\.family).joined(separator: ", "))") }
+        }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let configuration = WKSnapshotConfiguration()
         configuration.rect = CGRect(origin: .zero, size: size)
@@ -575,7 +700,7 @@ final class Renders {
             if !scene.motion.isEmpty { _ = motion(scene.motion) }
         }
         if let thumbnail = video.thumbnail { _ = picture(thumbnail.picture) }
-        if !video.thumbnailBackground.isEmpty { _ = picture(video.thumbnailBackground) }
+        for path in [video.thumbnailBackground, video.backgroundPicture] where !path.isEmpty { _ = picture(path) }
     }
 }
 
@@ -1044,6 +1169,10 @@ final class Painter {
 
     func makeBackground(_ size: CGSize, glowAt point: CGPoint) -> CGImage {
         let canvas = Canvas(size)
+        if !video.backgroundPicture.isEmpty {
+            canvas.draw(renders.picture(video.backgroundPicture).image, in: CGRect(origin: .zero, size: size))
+            return canvas.image()
+        }
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         let linear = CGGradient(colorsSpace: space, colors: [palette.top.cgColor, palette.bottom.cgColor] as CFArray, locations: [0, 1])!
         canvas.context.drawLinearGradient(linear, start: .zero, end: CGPoint(x: size.width * 0.3, y: size.height), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
@@ -1105,7 +1234,7 @@ final class Painter {
             if !isFull(scene) { drawColumn(scene, canvas, centered: false) }
         }
         if !scene.note.isEmpty {
-            let text = styled(scene.note.uppercased(), size: 22 * unit, weight: .bold, color: color(0x1A1200), kern: 1.2)
+            let text = styled(scene.note.uppercased(), size: 22 * unit, weight: .bold, color: color(0x1A1200), role: .label, kern: 1.2)
             let box = measure(text, width: 900 * unit)
             let rect = CGRect(x: video.size.width - box.width - 70 * unit, y: 36 * unit, width: box.width + 32 * unit, height: box.height + 16 * unit)
             canvas.fill(rect, palette.note, radius: rect.height / 2)
@@ -1127,7 +1256,7 @@ final class Painter {
         }
         var words = video.brand.split(separator: " ").map(String.init)
         let last = words.popLast() ?? ""
-        let text = styled(words.joined(separator: " ") + " *\(last)*", size: 26 * unit, weight: .semibold, color: palette.text, accent: palette.accent)
+        let text = styled(words.joined(separator: " ") + " *\(last)*", size: 26 * unit, weight: .semibold, color: palette.text, role: .headline, accent: palette.accent)
         let box = measure(text, width: 600 * unit)
         canvas.words(text, in: CGRect(x: x, y: y + (44 * unit - box.height) / 2, width: 600 * unit, height: box.height))
     }
@@ -1137,9 +1266,9 @@ final class Painter {
         let width = video.size.width - 240 * unit
         var blocks: [(NSAttributedString, CGFloat)] = []
         if !scene.ownKicker.isEmpty {
-            blocks.append((styled(scene.ownKicker.uppercased(), size: 30 * unit, weight: .bold, color: palette.accent, align: .center, kern: 3), 22 * unit))
+            blocks.append((styled(scene.ownKicker.uppercased(), size: 30 * unit, weight: .bold, color: palette.accent, role: .label, align: .center, kern: 3), 22 * unit))
         }
-        let title = styled(scene.title, size: (layout.vertical ? 104 : 96) * unit, weight: .bold, color: palette.text, align: .center, accent: palette.accent)
+        let title = styled(scene.title, size: (layout.vertical ? 104 : 96) * unit, weight: .bold, color: palette.text, role: .headline, align: .center, accent: palette.accent)
         blocks.append((title, 18 * unit))
         if !scene.subtitle.isEmpty {
             blocks.append((styled(scene.subtitle, size: (layout.vertical ? 46 : 40) * unit, weight: .medium, color: palette.secondary, align: .center, lineHeight: 1.2, accent: palette.accent), 34 * unit))
@@ -1171,10 +1300,10 @@ final class Painter {
         var blocks: [(NSAttributedString, CGFloat)] = []
         let kicker = scene.ownKicker.isEmpty ? scene.kicker : scene.ownKicker
         if !kicker.isEmpty {
-            blocks.append((styled(kicker.uppercased(), size: 24 * unit, weight: .bold, color: palette.accent, align: align, kern: 2.4), 18 * unit))
+            blocks.append((styled(kicker.uppercased(), size: 24 * unit, weight: .bold, color: palette.accent, role: .label, align: align, kern: 2.4), 18 * unit))
         }
         if !scene.head.isEmpty {
-            blocks.append((styled(scene.head, size: (layout.vertical ? 68 : 62) * unit, weight: .bold, color: palette.text, align: align, lineHeight: 1.05, accent: palette.accent), 30 * unit))
+            blocks.append((styled(scene.head, size: (layout.vertical ? 68 : 62) * unit, weight: .bold, color: palette.text, role: .headline, align: align, lineHeight: 1.05, accent: palette.accent), 30 * unit))
         }
         for line in scene.lines {
             blocks.append((styled(line, size: (layout.vertical ? 40 : 34) * unit, weight: .medium, color: palette.secondary, align: align, lineHeight: 1.15, accent: palette.accent), 16 * unit))
@@ -1222,10 +1351,10 @@ final class Painter {
         let label = scene.parts.count > 1 ? scene.parts[0] : scene.ownKicker
         let sentence = scene.parts.last ?? ""
         var blocks: [(NSAttributedString, CGFloat)] = []
-        if !label.isEmpty { blocks.append((styled(label, size: 30 * unit, weight: .semibold, color: palette.accent, kern: 0.6), 34 * unit)) }
+        if !label.isEmpty { blocks.append((styled(label, size: 30 * unit, weight: .semibold, color: palette.accent, role: .label, kern: 0.6), 34 * unit)) }
         blocks.append((styled(sentence, size: (layout.vertical ? 60 : 54) * unit, weight: .medium, color: palette.text, lineHeight: 1.2, accent: palette.accent), 0))
         let placed = stack(blocks, in: wordsArea(scene), width: width, x: x, canvas)
-        let mark = styled("\u{201C}", size: 220 * unit, weight: .heavy, color: palette.accent.withAlphaComponent(0.35))
+        let mark = styled("\u{201C}", size: 220 * unit, weight: .heavy, color: palette.accent.withAlphaComponent(0.35), role: .headline)
         canvas.words(mark, in: CGRect(x: x - 110 * unit, y: placed.minY - 120 * unit, width: 200 * unit, height: 260 * unit))
     }
 
@@ -1236,7 +1365,7 @@ final class Painter {
         let count = max(scene.figures.count, 1)
         var top = area.minY
         if !scene.ownKicker.isEmpty {
-            let kicker = styled(scene.ownKicker.uppercased(), size: 28 * unit, weight: .bold, color: palette.accent, align: .center, kern: 3)
+            let kicker = styled(scene.ownKicker.uppercased(), size: 28 * unit, weight: .bold, color: palette.accent, role: .label, align: .center, kern: 3)
             let box = measure(kicker, width: area.width)
             let y = area.minY + area.height * (count == 1 ? 0.2 : 0.16)
             canvas.words(kicker, in: CGRect(x: 0, y: y, width: area.width, height: box.height))
@@ -1245,7 +1374,7 @@ final class Painter {
         let body = CGRect(x: area.minX, y: top, width: area.width, height: area.maxY - top)
         if count == 1, let figure = scene.figures.first {
             let blocks = [
-                (styled(figure.value, size: (layout.vertical ? 200 : 220) * unit, weight: .heavy, color: palette.accent, align: .center, lineHeight: 1), 18 * unit),
+                (styled(figure.value, size: (layout.vertical ? 200 : 220) * unit, weight: .heavy, color: palette.accent, role: .headline, align: .center, lineHeight: 1), 18 * unit),
                 (styled(figure.label, size: 40 * unit, weight: .medium, color: palette.secondary, align: .center), CGFloat(0)),
             ]
             _ = stack(blocks, in: body, width: area.width - 200 * unit, x: 100 * unit, canvas)
@@ -1261,7 +1390,7 @@ final class Painter {
             canvas.fill(tile, palette.line, radius: 30 * unit)
             canvas.fill(tile.insetBy(dx: 2 * unit, dy: 2 * unit), palette.surface, radius: 28 * unit)
             let blocks = [
-                (styled(figure.value, size: 140 * unit, weight: .heavy, color: palette.accent, align: .center, lineHeight: 1), 10 * unit),
+                (styled(figure.value, size: 140 * unit, weight: .heavy, color: palette.accent, role: .headline, align: .center, lineHeight: 1), 10 * unit),
                 (styled(figure.label, size: 34 * unit, weight: .medium, color: palette.secondary, align: .center), CGFloat(0)),
             ]
             _ = stack(blocks, in: tile, width: tileWidth - 40 * unit, x: x + 20 * unit, canvas)
@@ -1277,8 +1406,8 @@ final class Painter {
         let date = scene.parts.count > 1 ? scene.parts[0] : ""
         let heading = scene.parts.last ?? ""
         var blocks: [(NSAttributedString, CGFloat)] = []
-        if !date.isEmpty { blocks.append((styled(date.uppercased(), size: 30 * unit, weight: .bold, color: palette.fault, kern: 3), 20 * unit)) }
-        blocks.append((styled(heading, size: (layout.vertical ? 76 : 84) * unit, weight: .bold, color: palette.text, lineHeight: 1.05, accent: palette.fault), 26 * unit))
+        if !date.isEmpty { blocks.append((styled(date.uppercased(), size: 30 * unit, weight: .bold, color: palette.fault, role: .label, kern: 3), 20 * unit)) }
+        blocks.append((styled(heading, size: (layout.vertical ? 76 : 84) * unit, weight: .bold, color: palette.text, role: .headline, lineHeight: 1.05, accent: palette.fault), 26 * unit))
         for line in scene.lines {
             blocks.append((styled(line, size: 38 * unit, weight: .medium, color: palette.secondary, lineHeight: 1.2), 14 * unit))
         }
@@ -1292,9 +1421,9 @@ final class Painter {
         let width = video.size.width - 240 * unit
         let parts = scene.parts + Array(repeating: "", count: max(0, 4 - scene.parts.count))
         var blocks: [(NSAttributedString, CGFloat)] = []
-        if !parts[0].isEmpty { blocks.append((styled(parts[0], size: (layout.vertical ? 76 : 72) * unit, weight: .bold, color: palette.text, align: .center, lineHeight: 1.08, accent: palette.accent), 70 * unit)) }
-        if !parts[1].isEmpty { blocks.append((styled(parts[1], size: 50 * unit, weight: .heavy, color: palette.accent, align: .center), 12 * unit)) }
-        if !parts[2].isEmpty { blocks.append((styled(parts[2], size: 34 * unit, weight: .medium, color: palette.text, align: .center), 56 * unit)) }
+        if !parts[0].isEmpty { blocks.append((styled(parts[0], size: (layout.vertical ? 76 : 72) * unit, weight: .bold, color: palette.text, role: .headline, align: .center, lineHeight: 1.08, accent: palette.accent), 70 * unit)) }
+        if !parts[1].isEmpty { blocks.append((styled(parts[1], size: 50 * unit, weight: .heavy, color: palette.accent, role: .headline, align: .center), 12 * unit)) }
+        if !parts[2].isEmpty { blocks.append((styled(parts[2], size: 34 * unit, weight: .medium, color: palette.text, role: .label, align: .center), 56 * unit)) }
         if !parts[3].isEmpty { blocks.append((styled(parts[3], size: 28 * unit, weight: .medium, color: palette.secondary, align: .center), 0)) }
         for line in scene.lines { blocks.append((styled(line, size: 28 * unit, weight: .medium, color: palette.secondary, align: .center), 10 * unit)) }
         _ = stack(blocks, in: wordsArea(scene), width: width, x: 120 * unit, canvas)
@@ -1468,7 +1597,7 @@ final class Painter {
         let column = video.vertical
             ? CGRect(x: 60 * unit, y: 150 * unit, width: size.width - 120 * unit, height: size.height * 0.36)
             : CGRect(x: 56 * unit, y: 0, width: size.width * 0.47 - 56 * unit, height: size.height)
-        let text = styled(thumb.text, size: (video.vertical ? 76 : 64) * unit, weight: .heavy, color: palette.text, align: video.vertical ? .center : .left, lineHeight: 1.0, accent: palette.accent)
+        let text = styled(thumb.text, size: (video.vertical ? 76 : 64) * unit, weight: .heavy, color: palette.text, role: .headline, align: video.vertical ? .center : .left, lineHeight: 1.0, accent: palette.accent)
         let box = measure(text, width: column.width)
         canvas.words(text, in: CGRect(x: column.minX, y: column.midY - box.height / 2, width: column.width, height: box.height))
         if let icon {
