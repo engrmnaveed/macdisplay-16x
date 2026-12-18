@@ -1256,7 +1256,27 @@ No line began with "Not detached:", and afterwards the planning session found no
 
 So these are seen on a real Developer ID, on macOS 27.2.1: codesign of an image with the secure timestamp and an identifier of its own; the Developer ID requirement tested on an image; `notarytool submit` of an image, which Apple accepted; `stapler staple` and `stapler validate` on an image; attaching an image that is signed, and one that is stapled; and `syspolicy_check distribution` exiting 0 on an app on a volume mounted read-only.
 
-**Not yet seen:** what a person sees when opening the image, the first launch of a downloaded image or app, and every step of Publish for the image. GitHub's runner has an older macOS than this Mac, so `syspolicy_check` on an app on a mounted volume is still to be seen there.
+Not seen in this trial: what a person sees when opening the image, the first launch of a downloaded image or app, and every step of Publish for the image. The release of 0.5.5, below, ran all of Publish's.
+
+### The release of 0.5.5, the first with a disk image (18 December 2026)
+
+Tag `v0.5.5` on `main` at `011d38d`, Release run 50265319830. The planning session read the jobs, the release and its assets on GitHub and reported the script's lines from the owner's run; the release session read the Publish job's log on GitHub. Nobody read the owner's log or files, and neither session downloaded a file of the release.
+
+**On the owner's Mac,** `scripts/sign-release release 0.5.5`: the download question gave the size as "(6 MB)"; every answer was yes for the app, for the image before it was sent and for the image as users get it; "Notarization accepted: yes" and "Notarization of the disk image accepted: yes"; both tickets stapled; "Gatekeeper accepts: yes" for the app on the mounted image; "Same build as GitHub's, apart from the signatures: yes". It ended with "Staged: the draft release for v0.5.5 holds the signed archive and the disk image." No line began with "Not detached:", and no image was left attached.
+
+**In the Release run,** every job passed, and every step of Publish, on a runner with macOS 26.7.3 (25G342):
+- the disk image's check answered yes to everything, the Developer ID signature, the secure timestamp, the ticket and the two entries at its root among them;
+- for the app on the mounted image, "Ticket stapled: yes" and "Gatekeeper accepts: yes": so `syspolicy_check distribution` accepts an app on a volume mounted read-only on macOS 26.7.3 too, not only on 27.2.1;
+- "What to attest" printed two lines, the ZIP and the versioned image, and the attestation step took them from the file in shasum's format (`subject-checksums`);
+- "The draft holds exactly the 6 files this run checked and made, and display16x-macos-arm64.dmg is the same file as display16x-0.5.5-macos-arm64.dmg."
+- the new app satisfies the designated requirement of v0.5.4, the first time two Developer ID releases were compared;
+- **Install from the tap** passed.
+
+**On GitHub afterwards:** v0.5.5 is the latest release, immutable, published at 10:09:39 UTC. Its six files are the ZIP (6,204,051 bytes) and the disk image (6,906,569 bytes), each with its `.sha256`, `display16x-macos-arm64.dmg` (6,906,569 bytes) and the cask. GitHub reports one SHA-256 for both names of the image. The tap's cask is 0.5.5 with the ZIP's digest. `releases/latest/download/display16x-macos-arm64.dmg` answers 302, 302 and then 200 with 6,906,569 bytes, to a request for the headers only. One build-provenance attestation names the ZIP and the versioned image. Apart from that, GitHub makes a release attestation of its own for an immutable release, and that one names every file, the copy included.
+
+**How long it took:** 57 minutes from the merge (09:12:53) to the release, against 25 for 0.5.4. Two jobs each waited about five minutes for a macOS runner, and none was cancelled. Publish waited 24 minutes for the signing and the approval. Through all of it the lasting address in the README and the install guide led to a missing page.
+
+**Not yet seen:** the downloaded disk image opened in Finder, the first launch of the app from it, the update from 0.5.4 on a Mac that had the Accessibility permission and Homebrew's approval, and a person running `gh attestation verify` on a downloaded file.
 
 ## Running the probes
 
