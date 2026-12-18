@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## 0.5.4
+
+The first release signed with a Developer ID and notarized by Apple. The app itself is the same as 0.5.3.
+
+### Signing
+
+- Display 16X is now signed with a Developer ID and notarized by Apple, with the ticket attached to the app. Gatekeeper accepts it, so its first launch needs no **Open Anyway** step in Privacy & Security.
+- **If you update from 0.5.3 or earlier,** which were ad hoc signed, give the Accessibility permission for the brightness and volume keys once more: under **System Settings → Privacy & Security → Accessibility**, remove the old Display 16X entry with **−** and add the app again with **+**. The [install guide](docs/install.md#allow-the-brightness-and-volume-keys) has the steps.
+- Later releases signed with the same Developer ID are meant to keep the Accessibility permission and Homebrew's approval from one version to the next. 0.5.5 will be the first update to show it.
+- The app now runs with macOS's hardened runtime, which notarization requires. It asks for no extra permission.
+
+### What was checked
+
+- On an Apple M5 Pro Mac with macOS 27.2.1: a build of 0.5.3, signed with the Developer ID by the same steps as this release, was accepted by Apple's notary service, had the ticket stapled, and was accepted by Gatekeeper's check (`syspolicy_check`), with its executables still the same as the unsigned build's apart from their signatures. This release's own app is signed and checked the same way before it is published.
+- Under the hardened runtime, the menu bar app started with its settings, wrote brightness on the built-in display, and took the brightness key.
+- The Developer ID signed copy of 0.5.3, with a Lenovo P32p-20 attached, as the app's log shows:
+  - it reached the monitor over DDC;
+  - the Accessibility permission, given while it ran, took effect without a restart;
+  - the brightness up key changed the monitor.
+
+  The developer reports that the monitor's brightness slider worked too.
+- Not yet tried under this signature: contrast, the volume keys on a monitor, a mode change with its revert, HDR and color, sleep and wake, the administrator prompt, and virtual screens. That copy was not downloaded, so it shows nothing about the first launch of a downloaded one.
+- Not yet seen: what macOS and Homebrew show at the first update from an ad hoc version to this one.
+
 ### For developers
 
 - Releases are signed with a Developer ID and notarized on the owner's Mac, no longer in the workflow. The Release run builds the app ad hoc and keeps it; `scripts/sign-release release X.Y.Z` downloads that very build, signs it inside out with the hardened runtime and a secure timestamp, has Apple notarize it, staples the ticket, archives it again and stages it on a draft release; after the one approval, Publish checks it against GitHub's build on a Mac runner and publishes it. The workflow holds no signing secret, prints no designated requirement, and keeps no notary log. `scripts/check-signed-archive` answers yes or no about a signed archive for both, `scripts/check-signing-material` keeps certificates, keys, profiles, the local signing settings and Team IDs out of the repository, and `scripts/test-signing` rehearses all of it in CI, ad hoc. The project certificate and the workflow's own signing are gone, and so is `scripts/notarize-macos.sh`. A repository without a Developer ID releases ad hoc by setting the variable `RELEASE_SIGNING` to `adhoc`. `docs/release.md` is rewritten for this.

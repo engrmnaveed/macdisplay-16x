@@ -19,7 +19,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 
 case "$signing" in
     developer-id)
-        signed="The app is signed with a Developer ID and notarized by Apple, so it opens normally, and the Accessibility permission for the brightness and volume keys carries over to later versions." ;;
+        signed="The app is signed with a Developer ID and notarized by Apple, so it opens without the Open Anyway step in Privacy & Security. Later versions signed with the same Developer ID are meant to keep the Accessibility permission for the brightness and volume keys." ;;
     adhoc)
         signed="The app is ad hoc signed and not notarized by Apple, so macOS asks you to allow the first launch, and after every update the Accessibility permission for the brightness and volume keys has to be given again." ;;
     *)
@@ -32,7 +32,7 @@ esac
 if [ -n "$changed_from" ]; then
     case "$signing" in
         developer-id)
-            signed="$signed If you update from $changed_from, which was signed differently, give the Accessibility permission again once, by removing the old Display 16X entry under Privacy & Security, Accessibility, and adding the app again. Later updates keep it." ;;
+            signed="$signed If you update from $changed_from, which was signed differently, give the Accessibility permission again once, by removing the old Display 16X entry under Privacy & Security, Accessibility, and adding the app again." ;;
     esac
 fi
 

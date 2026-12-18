@@ -1140,7 +1140,63 @@ Apple's answer was Accepted. The owner read it himself afterwards, with `plutil 
 - Apple's notary service accepts this app, with its private interface lookups and no entitlements;
 - notarytool's JSON answer to `submit --wait --output-format json` has a `status` key that `plutil` reads as the script does.
 
-Still open, because the script stopped before them: the `id` key of that answer, `notarytool log`, stapling, the archive made again from the stapled app, `stapler validate` and Gatekeeper's answer. The owner's next `scripts/sign-release notarize` is where they first run.
+Still open, because the script stopped before them: the `id` key of that answer, `notarytool log`, stapling, the archive made again from the stapled app, `stapler validate` and Gatekeeper's answer. The second run, below, settled all of them.
+
+### The second signed run (18 December 2026, the owner at this Mac)
+
+The owner ran `scripts/sign-release notarize` again, on `main` with the fix, on a local build of 0.5.3. Reported by the planning session from the script's own lines on his screen; no agent read its log or its files.
+
+What its lines show:
+
+- The identity was found again, and on the signed app every answer before notarization was yes, as in the first run.
+- Apple's answer was read as accepted: "Notarization accepted: yes".
+- `stapler staple` attached the ticket, and the stapled app was archived again with `ditto`.
+- The archive, unpacked again as users get it, answered yes to everything:
+  - the signature still verifies;
+  - the Developer ID requirement, the hardened runtime, the secure timestamp, no get-task-allow and the signing identifiers are all as before;
+  - the same private interfaces resolve;
+  - `stapler validate` says the ticket is stapled;
+  - `syspolicy_check distribution` accepts it. Its manual does not give its exit status; it exited 0 on this app, which it accepts.
+  - It is the same build as the unsigned one apart from the signatures, so stapling added no file but those the comparison leaves out.
+- Nothing was uploaded to GitHub.
+
+What its files show, checked by the planning session by name and size only: its work folder holds a `notary-answer.json` and a `notary-log.json`, and neither is empty. The script writes the log only after it has read a submission id, in the form of a UUID, from the answer's `id` key, and nothing but `notarytool log` with the keychain profile writes that file. So notarytool's JSON answer carried an `id` that the script read, and Apple's log was fetched. Nobody read what the log says. Never run yet: downloading GitHub's build of a tag, the draft release, Publish's Developer ID steps, and choosing between two certificates of the team.
+
+**The first opening of the stapled app, and a claim withdrawn.** On 18 December 2026, from 04:54:09 to 04:56:09 local time, the stapled copy ran from the signing run's folder. Its log holds two lines only: "Key capture is off: Display 16X has no Accessibility permission (denied)." and, at quitting, "Key capture is off: the app is quitting." An earlier version of these notes (commit `22b8660`) said that in this run the brightness slider and the brightness keys worked on a monitor, from what had been passed on as the owner's report. That claim is withdrawn. The app handled no key in that run, and its log does not show whether a monitor was attached. All this run shows is that the stapled copy started and quit.
+
+**The stapled app on a monitor** (18 December 2026, from 05:30:02 local time, the owner at this Mac).
+
+The copy: the stapled archive of the second run, unpacked by the owner with `ditto -x -k` into a folder and opened by him. The planning session checked that app, yes or no only:
+- it satisfies the Developer ID requirement in `scripts/signing-common.zsh`;
+- `stapler validate` says yes;
+- `codesign -dv` shows `flags=0x10000(runtime)` and the identifier `com.16xbrains.macdisplay16x`.
+
+The app's own log, in order:
+- 05:30:02 "Display #1 connected: Built-in Retina Display."
+- 05:30:02 "Display #2 connected: LEN P32p-20."
+- 05:30:02 "Display 16X 0.5.3 started."
+- 05:30:02 "Key capture is off: Display 16X has no Accessibility permission (denied)."
+- 05:30:03 "DDC on #2: working, controls contrast hardwareBrightness input volume."
+- 05:30:12 "Key capture started.", after the owner added the app under Accessibility. The app was not restarted.
+- 05:35:22 "Brightness up key changed LEN P32p-20."
+
+So under a Developer ID signature with the hardened runtime:
+- DDC to the Lenovo P32p-20 worked from the start;
+- the Accessibility permission, given while the app ran, took effect at once;
+- the brightness up key changed the monitor.
+
+The owner was also asked to move the monitor's brightness slider and answered "Done". Slider writes are not kept in the log at the level it keeps, so that part is his report and nothing more. The connection the Lenovo was on was not recorded.
+
+Not tried under this signature:
+- contrast;
+- the volume keys on a monitor;
+- a mode change with its revert;
+- HDR and color;
+- sleep and wake;
+- the administrator prompt;
+- virtual screens.
+
+Nothing was learned about the first launch of a downloaded copy: this one was unpacked from a local file and carried no quarantine attribute.
 
 ## Running the probes
 

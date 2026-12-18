@@ -6,6 +6,15 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · Display 16X notarized and stapled
+
+- **The second run of `scripts/sign-release notarize`**, on the owner's Mac with the fix, ran to the end on a local build of 0.5.3. Apple accepted the app, the ticket was stapled, and the archive made again from the stapled app answered yes to everything as users get it: the Developer ID signature, the hardened runtime, the secure timestamp, the ticket, Gatekeeper's answer, and the same build as the unsigned one apart from its signatures. The files the run left show that notarytool's answer gave the submission's id and that Apple's log was fetched; nobody read the log.
+- **So a release can be signed and notarized as designed.** The first signed release, 0.5.4, is being prepared.
+- **A monitor works under the Developer ID signature, as the app's own log shows.** The stapled copy was unpacked from a local file and opened with a Lenovo P32p-20 attached. It reached the monitor over DDC at once. The Accessibility permission, given while it ran, took effect without a restart, and the brightness up key changed the monitor. The owner reports that the monitor's brightness slider worked too.
+- **An earlier claim is withdrawn.** It said the brightness keys worked on a monitor at the stapled app's first opening. In that run the app had no Accessibility permission and handled no key, and its log does not show whether a monitor was attached.
+- **Not seen yet under the signature:** contrast, the volume keys on a monitor, a mode change with its revert, HDR and color, sleep and wake, the administrator prompt, virtual screens, and the first launch of a downloaded copy. How macOS and Homebrew treat the first update from an ad hoc version to a signed one is not seen yet either.
+- **Still open:** downloading GitHub's build, the draft release and Publish's Developer ID steps, which 0.5.4's own run is the first to reach; and choosing between two certificates of the team.
+
 ## 18 December 2026 · The first signing with the Developer ID
 
 - **What worked, on the owner's Mac with his Developer ID** (`scripts/sign-release notarize`, a local build): the identity was found from the Team ID and the kind alone; both executables satisfied the Developer ID requirement; the hardened runtime and a secure timestamp were on; and the signed app was still the same build as the unsigned one, apart from its signatures. So the "same build" rule of 17 December holds for a real Developer ID signature, not only for ad hoc ones of other sizes.
