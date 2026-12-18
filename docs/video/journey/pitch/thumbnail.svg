@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 1280 720">
+  <title>The thumbnail's background: Too big, too small, just right. The tool lays the app's panel over the right side.</title>
+  <style>
+    .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.025em }
+    .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 600; letter-spacing: .12em }
+  </style>
+  <defs>
+    <pattern id="grid" width="52" height="52" patternUnits="userSpaceOnUse" x="12" y="10"><path d="M52 0H0V52" fill="none" stroke="#15171c" stroke-opacity=".07" stroke-width="1.2"/></pattern>
+    <radialGradient id="spot" cx="980" cy="360" r="520" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0e6b63" stop-opacity=".2"/><stop offset="1" stop-color="#0e6b63" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1280" height="720" fill="#f5f4ef"/>
+  <rect width="1280" height="720" fill="url(#grid)"/>
+  <rect width="1280" height="720" fill="url(#spot)"/>
+  <text class="m" x="64" y="112" font-size="27" fill="#0e6b63">TEXT ON YOUR MAC’S MONITOR</text>
+  <text class="d" x="58" y="292" font-size="150" fill="#15171c">Too big.</text>
+  <text class="d" x="62" y="380" font-size="62" fill="#555b66">Too small.</text>
+  <text class="d" x="58" y="520" font-size="120" fill="#0e6b63">Just right.</text>
+  <text class="d" x="62" y="640" font-size="40" fill="#15171c">16xBrains</text>
+</svg>

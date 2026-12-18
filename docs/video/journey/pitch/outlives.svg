@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1920 1080">
+  <title>The model, in a dashed outline with arrows either side, comes and goes above four solid layers: the design, the rules, the checks, the record.</title>
+  <style>
+    .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.022em }
+    .b { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 400 }
+    .s { font-family: 'Inter Variable', Inter, system-ui, sans-serif; font-weight: 600 }
+    .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 500; letter-spacing: .14em }
+  </style>
+  <defs>
+    <pattern id="grid" width="66" height="66" patternUnits="userSpaceOnUse" x="27" y="12"><path d="M66 0H0V66" fill="none" stroke="#15171c" stroke-opacity=".055" stroke-width="1.5"/></pattern>
+    <radialGradient id="spot" cx="1340" cy="500" r="720" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0e6b63" stop-opacity=".10"/><stop offset="1" stop-color="#0e6b63" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#f5f4ef"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <rect width="1920" height="1080" fill="url(#spot)"/>
+  <path d="M120 192h34" stroke="#0e6b63" stroke-width="2.5"/>
+  <text class="m" x="170" y="200" font-size="22" fill="#0e6b63">WHAT STAYS</text>
+  <text class="d" x="120" y="400" font-size="84" fill="#15171c">Software that</text>
+  <text class="d" x="120" y="489" font-size="84" fill="#15171c"><tspan fill="#0e6b63">outlives</tspan></text>
+  <text class="d" x="120" y="578" font-size="84" fill="#15171c">the model it</text>
+  <text class="d" x="120" y="667" font-size="84" fill="#15171c">was built with.</text>
+  <rect x="1130" y="196" width="440" height="104" rx="26" fill="none" stroke="#8f4706" stroke-opacity=".6" stroke-width="3" stroke-dasharray="14 11"/>
+  <text class="m" x="1350" y="257" text-anchor="middle" font-size="24" fill="#8f4706">THE MODEL</text>
+  <path d="M1096 248h-92m24-20-24 20 24 20M1604 248h92m-24-20 24 20-24 20" fill="none" stroke="#8f4706" stroke-opacity=".6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="1030" y="350" width="640" height="108" rx="22" fill="#15171c"/>
+  <text class="d" x="1350" y="419" text-anchor="middle" font-size="42" fill="#fff">The design</text>
+  <rect x="995" y="476" width="710" height="108" rx="22" fill="#0e6b63"/>
+  <text class="d" x="1350" y="545" text-anchor="middle" font-size="42" fill="#fff">The rules</text>
+  <rect x="960" y="602" width="780" height="108" rx="22" fill="#0a4f49"/>
+  <text class="d" x="1350" y="671" text-anchor="middle" font-size="42" fill="#fff">The checks</text>
+  <rect x="925" y="728" width="850" height="108" rx="22" fill="#15171c"/>
+  <text class="d" x="1350" y="797" text-anchor="middle" font-size="42" fill="#fff">The record</text>
+</svg>
