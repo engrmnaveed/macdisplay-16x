@@ -5,7 +5,7 @@
 # Light scenes are drawn, full frame, in pitch/*.svg; dark scenes are the app's own renders, by id. The look is the
 # studio site's (https://16xbrains.com/): paper and night, teal, Space Grotesk, Inter and JetBrains Mono.
 # The "say" lines are spoken by phonon:31m-en in the Ollama running on this Mac; start Ollama first.
-# Every fact has a line in sources.md, under "The pitch": "claims" names it.
+# Every fact has a line in sources.md: "claims" names it.
 
 size 1920x1080
 look dark
