@@ -35,3 +35,11 @@ The diagrams take the whole frame: 1920 × 1080 points at two pixels a point (`w
 - **The repository's address** goes in the YouTube description only, not on screen.
 - **The narrated cut** (4:22) was approved by the owner as the final cut, rendered from `93c6fa9`. Its files are kept apart in `renders/video/journey/final/`, because the speech model does not repeat itself: rebuilt with `voice ollama` at `f7cdacc`, 24 of the 33 lines came out up to 0.8 seconds longer or shorter, the cut ran 0.13 seconds longer, and two chapter times moved by a second. The words, the voice and the pictures are the same. The owner chose to upload the approved cut, from `final/`. Its 33 spoken lines are kept in `renders/video/journey/narration/`, and it rebuilds from them byte for byte: put back the files of `docs/video/journey/` from `93c6fa9` for one run (`git restore --source=93c6fa9 --staged --worktree docs/video/journey`), run the one command, then `git restore --source=HEAD --staged --worktree docs/video/journey`. `--keep` would replace `final/`, so move this cut out of it first.
 - **The script** was approved as it stood, before the first cut, and so were the title and the thumbnail's words. The first draft was a JSON scene list; it became `journey.video` when the guide video's tool could be used, with the same captions.
+
+## The pitch, in review
+
+`pitch.video` is the journey told again as a two-minute pitch for the studio, asked for by the owner on 18 December 2026: the pain, the answer, the product, why its making can be trusted, the close. It is meant for YouTube, and takes the place of the journey once he approves it. `scripts/video/make-video docs/video/journey/pitch.video` makes it, into `renders/video/pitch/`.
+
+- **The look** is the studio site's: paper and night, teal, and its three typefaces (Space Grotesk, Inter, JetBrains Mono), with the system's faces in their place where they are not installed. The light scenes are drawings in `pitch/`, full frame; the dark ones are the app's renders.
+- **The name** is written "16xBrains", as the site writes it. The earlier cuts wrote "16X Brains".
+- **The claims** are in [sources.md](sources.md), under "The pitch".

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1920 1080">
+  <title>A record with three lines: what was checked, what has not been tried, what went wrong.</title>
+  <style>
+    .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.022em }
+    .b { font-family: Inter, system-ui, sans-serif; font-weight: 400 }
+    .s { font-family: Inter, system-ui, sans-serif; font-weight: 600 }
+    .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 500; letter-spacing: .14em }
+  </style>
+  <defs>
+    <pattern id="grid" width="66" height="66" patternUnits="userSpaceOnUse" x="27" y="12"><path d="M66 0H0V66" fill="none" stroke="#15171c" stroke-opacity=".055" stroke-width="1.5"/></pattern>
+    <radialGradient id="spot" cx="1340" cy="500" r="720" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0e6b63" stop-opacity=".10"/><stop offset="1" stop-color="#0e6b63" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#f5f4ef"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <rect width="1920" height="1080" fill="url(#spot)"/>
+  <path d="M120 192h34" stroke="#0e6b63" stroke-width="2.5"/>
+  <text class="m" x="170" y="200" font-size="22" fill="#0e6b63">HOW IT WAS MADE · 03</text>
+  <text class="d" x="120" y="450" font-size="92" fill="#15171c">Used every day.</text>
+  <text class="d" x="120" y="548" font-size="92" fill="#15171c"><tspan fill="#0e6b63">Honest about</tspan></text>
+  <text class="d" x="120" y="645" font-size="92" fill="#15171c"><tspan fill="#0e6b63">the rest.</tspan></text>
+  <text class="b" x="120" y="725" font-size="32" fill="#3c4450">On real monitors, with a public record.</text>
+  <rect x="940" y="230" width="820" height="600" rx="26" fill="#ffffff" stroke="#d5d2c8" stroke-width="2"/>
+  <text class="m" x="992" y="304" font-size="20" fill="#0e6b63">THE RECORD · PUBLIC</text>
+  <circle cx="1023" cy="419" r="38" fill="#e3f1ee"/><path d="M1008 421l10 11 20-24" fill="none" stroke="#0e6b63" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="s" x="1092" y="412" font-size="36" fill="#15171c">What we checked</text>
+  <text class="b" x="1092" y="454" font-size="27" fill="#555b66">on which monitor, and how</text>
+  <path d="M992 496h716" stroke="#e2e0d8" stroke-width="2"/>
+  <circle cx="1023" cy="573" r="38" fill="#eceae2"/><path d="M1006 573h34" stroke="#555b66" stroke-width="6" stroke-linecap="round"/>
+  <text class="s" x="1092" y="566" font-size="36" fill="#15171c">What we have not tried</text>
+  <text class="b" x="1092" y="608" font-size="27" fill="#555b66">said plainly</text>
+  <path d="M992 650h716" stroke="#e2e0d8" stroke-width="2"/>
+  <circle cx="1023" cy="727" r="38" fill="#fbe8d6"/><path d="M1023 707v26m0 13v1" stroke="#8f4706" stroke-width="7" stroke-linecap="round"/>
+  <text class="s" x="1092" y="720" font-size="36" fill="#15171c">What went wrong</text>
+  <text class="b" x="1092" y="762" font-size="27" fill="#555b66">and what we changed</text>
+</svg>

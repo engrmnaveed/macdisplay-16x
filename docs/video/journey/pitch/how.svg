@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1920 1080">
+  <title>Three reasons, numbered: people decide, rules in writing, an open record.</title>
+  <style>
+    .d { font-family: 'Space Grotesk', system-ui, sans-serif; font-weight: 700; letter-spacing: -.022em }
+    .b { font-family: Inter, system-ui, sans-serif; font-weight: 400 }
+    .s { font-family: Inter, system-ui, sans-serif; font-weight: 600 }
+    .m { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-weight: 500; letter-spacing: .14em }
+  </style>
+  <defs>
+    <pattern id="grid" width="66" height="66" patternUnits="userSpaceOnUse" x="27" y="12"><path d="M66 0H0V66" fill="none" stroke="#15171c" stroke-opacity=".055" stroke-width="1.5"/></pattern>
+    <radialGradient id="spot" cx="1340" cy="500" r="720" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0e6b63" stop-opacity=".10"/><stop offset="1" stop-color="#0e6b63" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#f5f4ef"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <rect width="1920" height="1080" fill="url(#spot)"/>
+  <path d="M120 192h34" stroke="#0e6b63" stroke-width="2.5"/>
+  <text class="m" x="170" y="200" font-size="22" fill="#0e6b63">HOW IT WAS MADE</text>
+  <text class="d" x="120" y="470" font-size="96" fill="#15171c">The part</text>
+  <text class="d" x="120" y="572" font-size="96" fill="#15171c"><tspan fill="#0e6b63">you can’t see.</tspan></text>
+  <path d="M830 340h970M830 620h970" stroke="#d5d2c8" stroke-width="2"/>
+  <text class="m" x="830" y="404" font-size="26" fill="#0e6b63">01</text>
+  <text class="d" x="830" y="476" font-size="38" fill="#15171c">People decide</text>
+  <text class="b" x="830" y="536" font-size="31" fill="#555b66">Agents write</text>
+  <text class="b" x="830" y="578" font-size="31" fill="#555b66">the code.</text>
+  <text class="m" x="1170" y="404" font-size="26" fill="#0e6b63">02</text>
+  <text class="d" x="1170" y="476" font-size="38" fill="#15171c">Rules in writing</text>
+  <text class="b" x="1170" y="536" font-size="31" fill="#555b66">Kept, and open</text>
+  <text class="b" x="1170" y="578" font-size="31" fill="#555b66">to anyone.</text>
+  <path d="M1136 340v280" stroke="#d5d2c8" stroke-width="2"/>
+  <text class="m" x="1510" y="404" font-size="26" fill="#0e6b63">03</text>
+  <text class="d" x="1510" y="476" font-size="38" fill="#15171c">An open record</text>
+  <text class="b" x="1510" y="536" font-size="31" fill="#555b66">What worked,</text>
+  <text class="b" x="1510" y="578" font-size="31" fill="#555b66">and what didn’t.</text>
+  <path d="M1476 340v280" stroke="#d5d2c8" stroke-width="2"/>
+</svg>

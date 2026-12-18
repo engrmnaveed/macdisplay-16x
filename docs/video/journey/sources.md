@@ -64,3 +64,26 @@ To check a line again, run its command from the repository's root, or open the f
 | next | Next: releases signed with a Developer ID and notarized by Apple | `docs/domain-log.md:11` "the first signed release is 0.5.4"; `CHANGELOG.md` "Unreleased" |
 | app-pictures | Every picture of the app | Drawn by the app's render harness from made-up monitors in the test process (`scripts/video/make-video`, as `scripts/render-surfaces.sh` does), never a screen recording |
 | voice | The narration is a synthetic voice, made with an openly licensed speech model (the description says so) | `ollama show phonon:31m-en` lists License: Apache License 2.0; the model card for the 31M English checkpoint says its weights, tokenizer and voices are under Apache 2.0, "which allows commercial use" |
+
+## The pitch
+
+The claims of `pitch.video`, the two-minute pitch for the studio. Lines are as of `main` at `d3599b9`. The site was read on 18 December 2026.
+
+| Id | What the video says | Where it comes from |
+|---|---|---|
+| pain | With a good monitor on a Mac, the text is too big at one size, too small at the next, and can turn soft at the size that fits | The owner's own experience and the reason the project was started, in his words, 18 December 2026. Not a measurement, so the voice says "can" |
+| drawn | (illustration) The monitor with the same sentence at four sizes | Drawn in `pitch/*.svg` and marked "Illustration". It is not a picture of macOS or of the app, and the coarse letters in `soft.svg` are drawn blocks |
+| paid | Good tools for this exist; the ones we liked cost money | The owner's own experience, 18 December 2026, said as "we". No product is named or shown |
+| free-open | Display 16X is free and open source | `README.md:20` "Free and open source, by 16X Brains"; `LICENSE` |
+| idle | It sits idle until you use it | `README.md:159` "Idle means idle. No timers, no polling. Nothing draws frames unless you switch a feature on."; `docs/feasibility.md:462` "0.02 s of CPU in 600 s, which is 0.003%" |
+| sizes | Every sharp size the monitor can show, even the ones macOS leaves off its own list | `docs/guide/text-size.md:5` "from every size it can show, including the sharp HiDPI sizes macOS leaves out of its own list"; the strip keeps the HiDPI sizes and the panel's native one, `Sources/DisplayCore/Modes.swift:264`. Seen on both test monitors: `docs/feasibility.md:275` (18 sizes hidden on one, 8 on the other) and `docs/guide/text-size.md:67`. Adding sizes a display does not offer is left out of the video: the app's own use of it is only unit-tested (`docs/guide/more-sizes.md`) |
+| undo | Not answering puts the old size back after fifteen seconds; what the app changes on your displays can be undone | `docs/guide/text-size.md:26`; `AGENTS.md:36` "Anything that changes the user's displays must be reversible"; seen on hardware, `docs/feasibility.md:285` |
+| keys | The Mac's brightness and volume keys reach the monitor | `README.md:56` "Your Mac's brightness and volume keys reach the monitor under the pointer." |
+| desk | The screens sit on a desk drawn to scale, and are dragged | `README.md:72` "Drag displays on a desk drawn to scale" |
+| people | An AI model writes the code; a person chooses what gets built and approves every change | `README.md:215` "its maintainer …, who decides what gets built, approves every change before it reaches `main`" and "The code is written by Claude, Anthropic's AI model, working as a coding agent under that direction." The description carries both sentences whole |
+| rules | The rules are written down, in the open, and kept. Four of them in plain words | `AGENTS.md`, public in the repository: "Idle means idle" (line 30), "Every automatic write passes the automation gate" (34; `README.md:162` "writes nothing, unless you ask it to"), "must be reversible" (36), "Run `swift test` for every change" (42). Kept: the idle rule and the timed revert were both measured (see idle, undo) |
+| daily | In daily use on real monitors | `README.md:215` "tests the app in daily use on real monitors" |
+| record | We publish what we checked, what we have not tried, and what went wrong | `README.md:145` "What was checked", `:151` "Not tried yet"; `docs/feasibility.md`; faults in public in `docs/domain-log.md:136`, `CHANGELOG.md:8` and pull request 33. The video does not say that everything is checked on hardware before it ships: the README marks some features as unit-tested only |
+| outlives | "Software that outlives the model it was built with." | The studio's own line, the first on https://16xbrains.com/ |
+| stays | The design, the rules, the checks and the record stay when the model changes | They are files in the repository, whatever model reads them: `docs/core-architecture.md`, `AGENTS.md`, `Tests/` and `scripts/`, `docs/feasibility.md` with `docs/domain-log.md` |
+| studio | 16xBrains, 16xbrains.com, "Start a conversation" | The site's spelling of its name and its own call to action |

@@ -1,0 +1,113 @@
+# Display 16X: the studio's pitch. Two minutes, 16:9, for someone who might hire 16xBrains.
+# Make it:  scripts/video/make-video docs/video/journey/pitch.video
+# The order: the pain, the answer, the product, why you can trust how it was built, the close. Each scene makes the
+# viewer feel the problem, shows the product being good, or gives a reason to trust the studio.
+# Light scenes are drawn, full frame, in pitch/*.svg; dark scenes are the app's own renders, by id. The look is the
+# studio site's (https://16xbrains.com/): paper and night, teal, Space Grotesk, Inter and JetBrains Mono.
+# The "say" lines are spoken by phonon:31m-en in the Ollama running on this Mac; start Ollama first.
+# Every fact has a line in sources.md, under "The pitch": "claims" names it.
+
+size 1920x1080
+look dark
+fade 0.5
+font Space Grotesk
+icon none
+voice ollama phonon:31m-en
+captions file
+color background #0E1013
+color glow #13302D80
+color surface #15181D
+color line #23272E
+color text #E9ECEF
+color muted #B4BAC4
+color accent #5FD4C4
+color fault #F2B27A
+# How the voice says what is written; the captions keep the written words.
+pronounce 16xbrains.com = sixteen X brains dot com
+pronounce 16X = sixteen X
+pronounce macOS = mac O S
+
+chapter The problem
+show docs/video/journey/pitch/problem.svg
+say You plug a good monitor into your Mac, and the text is never quite right.
+# claims: pain
+
+show docs/video/journey/pitch/too-big.svg
+say At one size, it is too big.
+# claims: pain, drawn
+
+show docs/video/journey/pitch/too-small.svg
+say At the next, it is too small.
+# claims: pain, drawn
+
+show docs/video/journey/pitch/soft.svg
+say And at the size that fits, it can turn soft.
+# claims: pain, drawn
+
+show docs/video/journey/pitch/paid.svg
+say There are good tools that fix this. The ones we liked cost money.
+# claims: paid
+
+chapter The answer
+show panel-home
+head So we built *our own.*
+line Display 16X. Free, open source, and idle until you use it.
+say So we built our own, and made it free. Display 16X is open source, and it sits idle until you use it.
+# claims: free-open, idle
+
+show panel-home
+focus 24 365 336 200
+focus 30 380 322 180
+head The text size you want. *Sharp.*
+line Even the ones macOS leaves out.
+say Pick the text size that suits your eyes, from every sharp size your monitor can show. Even the ones macOS leaves off its own list.
+# claims: sizes
+
+show docs/video/journey/pitch/just-right.svg
+say The text fits. And it stays sharp.
+# claims: sizes, drawn
+
+show window-keep-mode
+head Not sure? *Just try it.*
+line Don't answer, and the old size comes back by itself.
+say Not sure about a size? Just try it. If you don't answer, the old one comes back after fifteen seconds.
+# claims: undo
+
+play brightness-keys 2.5
+head Your Mac's keys *reach the monitor.*
+line Brightness and volume, from the keyboard you already use.
+say The brightness and volume keys on your Mac now reach the monitor.
+# claims: keys
+
+show arrange
+focus 24 24 336 250
+head Your desk, *drawn to scale.*
+line Drag each screen to where it really stands.
+say And your screens sit on a desk drawn to scale. Drag each one to where it really stands.
+# claims: desk
+
+chapter How it was made
+show docs/video/journey/pitch/how.svg
+say That is the part you can see. Here is the part you can't: how it was made.
+
+show docs/video/journey/pitch/people.svg
+say One. People decide, and agents type. An AI model writes the code. A person chooses what gets built, and approves every change.
+# claims: people
+
+show docs/video/journey/pitch/rules.svg
+say Two. The rules are written down, and kept. Like this one: whatever the app changes on your displays, you can undo.
+# claims: rules, undo
+
+show docs/video/journey/pitch/record.svg
+say Three. It is in daily use on real monitors. We publish what we checked, what we have not tried, and what went wrong.
+# claims: daily, record
+
+chapter What stays
+show docs/video/journey/pitch/outlives.svg
+say AI models will come and go. The design, the rules, the checks and the record stay. That is software that outlives the model it was built with.
+# claims: outlives, stays
+
+show docs/video/journey/pitch/close.svg
+say This is how we would build yours. Start a conversation, at 16xbrains.com.
+hold 7
+# claims: studio
