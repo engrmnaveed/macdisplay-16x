@@ -255,7 +255,7 @@ These live on GitHub, not in the repository.
 
 | Signed with | First launch | After an update |
 | --- | --- | --- |
-| Developer ID, notarized and stapled (from 0.5.4) | No Open Anyway step: Gatekeeper accepts it | Meant to keep the Accessibility grant and Homebrew's approval, since every release satisfies the same requirement; 0.5.5 is the first update to show it |
+| Developer ID, notarized and stapled (from 0.5.4) | No Open Anyway step: Gatekeeper accepts it | Meant to keep the Accessibility grant and Homebrew's approval, since every release satisfies the same requirement. The grant was seen to carry over once, from a signed trial copy of 0.5.3 to 0.5.5 |
 | Ad hoc (0.2.0 to 0.5.3, and a repository without a Developer ID) | Allowed by hand in Privacy & Security | Allowed by hand again, and Accessibility granted again: remove the old entry, add the new one |
 
 The change from ad hoc to the Developer ID costs users their Accessibility grant once, with 0.5.4; its notes say so on their own. The project certificate of [decision 12](roadmap.md#5-open-decisions) was never made: on 17 December 2026 the owner decided to go from ad hoc straight to the Developer ID.
@@ -295,10 +295,15 @@ The first release signed this way, 0.5.4, ran every other step for the first tim
 
 The disk image was tried the same day, before 0.5.5 was tagged, with `scripts/sign-release notarize` on a local build. Apple accepted the app and then the image, and every answer was yes, before the image was sent and after its ticket was stapled: the Developer ID signature, the secure timestamp and the identifier on the image, its ticket, its two entries, and for the app on the mounted image its own ticket and Gatekeeper's answer. No image was left attached, and nothing was uploaded.
 
+0.5.5, the first release with a disk image, then ran the rest, the same day. `scripts/sign-release release 0.5.5` ended with the archive and the image on the draft, every answer yes. Every step of Publish passed on a runner with macOS 26.7.3: the image's check, Gatekeeper's answer about the app on the mounted image among it; the attestation of the archive and the versioned image; the copy under the name without the version joining the draft, and the draft's comparison; and the release. The lasting address gives that image. The feasibility notes have the [details](feasibility.md#the-release-of-055-the-first-with-a-disk-image-18-december-2026).
+
 Still to be seen:
 
 - with two certificates of the team, choosing between them with `security find-certificate` and `openssl`;
-- for the disk image, first in 0.5.5's own run: uploading it to the draft with the archive; in Publish, its check on a GitHub runner, whose macOS is older than the owner's (26.7.3 on 18 December 2026), `syspolicy_check` on the app on the mounted image among it; the attestation of the archive and the versioned image, from a list of two lines; the copy joining the draft and the draft's comparison with `gh` and GitHub in place of made-up folders, and the published image; that the address without the version gives 0.5.5's image, and that `gh attestation verify` accepts the versioned image; and last, the owner opening the downloaded image from the release page, dragging the app to Applications and opening it with no **Open Anyway** step.
+- a person dragging the app from the downloaded disk image to Applications and opening it with no **Open Anyway** step. The owner has opened the image itself: Finder shows the app and the link to Applications, and nothing else;
+- `brew upgrade` from one Developer ID release to the next, such as 0.5.4 to 0.5.5, and whether Homebrew's approval carries over. The Accessibility permission did once, from a signed trial copy of 0.5.3 to 0.5.5 installed fresh from the tap;
+- `gh attestation verify`, run by a person on a downloaded file;
+- a second attempt of Publish with its own two files already on the draft. A stand-in for `gh` was used for that, not GitHub.
 
 ## Signing material stays out
 

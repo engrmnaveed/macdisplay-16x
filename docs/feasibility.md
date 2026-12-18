@@ -1256,7 +1256,45 @@ No line began with "Not detached:", and afterwards the planning session found no
 
 So these are seen on a real Developer ID, on macOS 27.2.1: codesign of an image with the secure timestamp and an identifier of its own; the Developer ID requirement tested on an image; `notarytool submit` of an image, which Apple accepted; `stapler staple` and `stapler validate` on an image; attaching an image that is signed, and one that is stapled; and `syspolicy_check distribution` exiting 0 on an app on a volume mounted read-only.
 
-**Not yet seen:** what a person sees when opening the image, the first launch of a downloaded image or app, and every step of Publish for the image. GitHub's runner has an older macOS than this Mac, so `syspolicy_check` on an app on a mounted volume is still to be seen there.
+Not seen in this trial: what a person sees when opening the image, the first launch of a downloaded image or app, and every step of Publish for the image. The release of 0.5.5, below, ran all of Publish's.
+
+### The release of 0.5.5, the first with a disk image (18 December 2026)
+
+Tag `v0.5.5` on `main` at `011d38d`, Release run 50265319830. The planning session read the jobs, the release and its assets on GitHub and reported the script's lines from the owner's run; the release session read the Publish job's log on GitHub. Nobody read the owner's log or files, and neither session downloaded a file of the release.
+
+**On the owner's Mac,** `scripts/sign-release release 0.5.5`: the download question gave the size as "(6 MB)"; every answer was yes for the app, for the image before it was sent and for the image as users get it; "Notarization accepted: yes" and "Notarization of the disk image accepted: yes"; both tickets stapled; "Gatekeeper accepts: yes" for the app on the mounted image; "Same build as GitHub's, apart from the signatures: yes". It ended with "Staged: the draft release for v0.5.5 holds the signed archive and the disk image." No line began with "Not detached:", and no image was left attached.
+
+**In the Release run,** every job passed, and every step of Publish, on a runner with macOS 26.7.3 (25G342):
+- the disk image's check answered yes to everything, the Developer ID signature, the secure timestamp, the ticket and the two entries at its root among them;
+- for the app on the mounted image, "Ticket stapled: yes" and "Gatekeeper accepts: yes": so `syspolicy_check distribution` accepts an app on a volume mounted read-only on macOS 26.7.3 too, not only on 27.2.1;
+- "What to attest" printed two lines, the ZIP and the versioned image, and the attestation step took them from the file in shasum's format (`subject-checksums`);
+- "The draft holds exactly the 6 files this run checked and made, and display16x-macos-arm64.dmg is the same file as display16x-0.5.5-macos-arm64.dmg."
+- the new app satisfies the designated requirement of v0.5.4, the first time two Developer ID releases were compared;
+- **Install from the tap** passed.
+
+**On GitHub afterwards:** v0.5.5 is the latest release, immutable, published at 10:09:39 UTC. Its six files are the ZIP (6,204,051 bytes) and the disk image (6,906,569 bytes), each with its `.sha256`, `display16x-macos-arm64.dmg` (6,906,569 bytes) and the cask. GitHub reports one SHA-256 for both names of the image. The tap's cask is 0.5.5 with the ZIP's digest. `releases/latest/download/display16x-macos-arm64.dmg` answers 302, 302 and then 200 with 6,906,569 bytes, to a request for the headers only. One build-provenance attestation names the ZIP and the versioned image. Apart from that, GitHub makes a release attestation of its own for an immutable release, and that one names every file, the copy included.
+
+**How long it took:** 57 minutes from the merge (09:12:53) to the release, against 25 for 0.5.4. Two jobs each waited about five minutes for a macOS runner, and none was cancelled. Publish waited 24 minutes for the signing and the approval. Through all of it the lasting address in the README and the install guide led to a missing page.
+
+### 0.5.5 installed from the tap (18 December 2026, 17:00 local time, this Mac)
+
+Done by the planning session on the owner's word, on macOS 27.2.1, and reported by it.
+
+**Before:** Homebrew had no `display16x` cask installed, and `/Applications` held no copy. The running copy was a trial copy in a folder on the Desktop, version 0.5.3 (265), signed with the Developer ID: the one that was given the Accessibility permission on 18 December at 05:30. So this was not `brew upgrade` from the published 0.5.4. The copy was asked to quit with SIGTERM, which the app handles, and it ended cleanly. Its folder went to the Trash.
+
+**The installation:** `brew update`, then `brew install --cask engrmnaveed/tap/display16x`, with Homebrew 7.0.21. It moved the app to `/Applications`, linked `display16x` into `/opt/homebrew/bin`, asked for no password, and ended with "display16x was successfully installed!". It printed no caveats, as meant: the cask of a Developer ID release has none.
+
+**The installed app,** by yes or no checks: version 0.5.5 (287); its signature verifies; the Developer ID signature; the ticket is stapled (`stapler validate`); the quarantine mark is there, as Homebrew sets it. `display16x --version` from Homebrew's folder answers 0.5.5.
+
+**The first launch,** with `open` on the app in `/Applications` at 17:00:19: the process was running within the same second, so nothing held it back. Whether macOS showed a notice is not known, since nobody looked at the screen for it. The app's log says "Display 16X 0.5.5 started." and, 15 ms later, "Key capture started."; both monitors connected, and DDC worked on both. `display16x status` says the Accessibility permission is granted, the keys are listening, and the login item is disabled.
+
+**A brightness key,** a few minutes later: the owner pressed one and says "Yes, keys work". The app's log says "Brightness up key changed LEN P32p-20." at 17:03:35, and `display16x status` names it as the last brightness key. No volume key had been pressed since the app started.
+
+**What it shows:** the Accessibility permission given to one copy signed with the Developer ID was honoured for another with the same identifier, at another path and with another version and build, with no new grant, and a brightness key reached the Lenovo P32p-20 under the published, notarized 0.5.5 with it. That is the permission carrying over between two such copies, seen once, on macOS 27.2.1.
+
+**Not yet seen:** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it; a volume key under 0.5.5, and any key on the LG; the drag from the downloaded disk image to Applications, and the first launch of the app from it; and a person running `gh attestation verify` on a downloaded file.
+
+**The downloaded disk image in Finder** (the same day, from the owner's screenshot, Finder in the dark appearance): a window titled "Display 16X" with two items and nothing else, "Applications" with the alias badge on the left and "Display 16X" with the app's icon on the right, on Finder's plain background. The owner: "disk image show this, not the arrow to tell user drop it on Applications". Whether macOS asked anything when the image was opened was not reported. The drag was not done, since 0.5.5 was in Applications already.
 
 ## Running the probes
 
