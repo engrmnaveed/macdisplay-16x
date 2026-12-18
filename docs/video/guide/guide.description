@@ -6,7 +6,9 @@ Is the text on your Mac's external monitor too big, too small or blurry? Display
 
 Install with Homebrew:
 brew install --cask engrmnaveed/tap/display16x
-Or download the disk image: https://github.com/engrmnaveed/macdisplay-16x/releases/latest
+Or download the disk image, open it and drag Display 16X to Applications:
+https://github.com/engrmnaveed/macdisplay-16x/releases/latest/download/display16x-macos-arm64.dmg
+The ZIP is in the latest release: https://github.com/engrmnaveed/macdisplay-16x/releases/latest
 
 Chapters
 {chapters}
@@ -14,6 +16,7 @@ Chapters
 Good to know
 - Needs macOS 14 or later on a Mac with Apple silicon.
 - The strip has the HiDPI sizes in the monitor's own shape, from 720 lines up, and ends at the panel's own size. The display16x command lists every mode.
+- Homebrew puts the display16x command in Terminal for you. With the disk image, link it once, as the install guide shows: https://github.com/engrmnaveed/macdisplay-16x/blob/main/docs/install.md
 - The measured sizes are from a Lenovo P32p-20 (3840 × 2160) and an LG SDQHD (2560 × 2880), with macOS 27.2.1.
 - HDR and color, More sizes and virtual screens are off until you switch them on. macOS's side of them was proven on a monitor with test programs; the app's own part has only been unit-tested, not yet proven on a monitor.
 
