@@ -1,6 +1,6 @@
 # Display 16X: the journey video. How it was built, for the 16X Brains channel. 16:9, at most five minutes.
 # Make it:  scripts/video/make-video docs/video/journey/journey.video
-# The narration is made first, from the "say" lines below: see README.md next to this file.
+# The "say" lines are spoken by phonon:31m-en in the Ollama running on this Mac; start Ollama first.
 # The format is in scripts/video/README.md. Pictures of the app are renders by id; the diagrams are drawn, in
 # diagrams/, full frame. Every fact here has a line in sources.md: "claims" names it. The approved storyboard of
 # 18 December 2026, converted from its first draft by the guide video's session.
@@ -13,7 +13,7 @@ look dark
 fade 0.5
 font Avenir Next
 icon none
-voice files renders/video/journey/narration
+voice ollama phonon:31m-en
 captions file
 color background #0E1726
 color glow #00000000
