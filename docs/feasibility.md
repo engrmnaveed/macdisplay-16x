@@ -1224,6 +1224,22 @@ Two defects showed, both fixed since:
 - **The size in the download question.** It said 1 MB for a build of 6,161,164 bytes. gh gave the size as one line, and the script took the first character of that line: a subscript of zsh's `${(f)…}` treats a one-line answer as a string, so the size became 6 bytes, which rounds up to 1 MB. Only the number shown was wrong; the build matched its checksum. The script now takes the whole first line, and its self-test has a one-line and a two-line answer.
 - **A dead link in the published notes.** The 0.5.4 section of the changelog links to `docs/install.md#allow-the-brightness-and-volume-keys`, which is right in `CHANGELOG.md`. The notes carried that link over as it was, and on the release page it led to a 404. On the owner's word, the planning session corrected the published notes by hand to the full link at `v0.5.4`, which answers 200. `scripts/release-notes` now makes such links full at the release's tag, and CI checks the notes for the current version (`scripts/check-release-notes`). 0.5.3's notes had no such link, so this was the first time it showed.
 
+## 18 December 2026 · Disk images for the release · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
+
+The owner asked for a disk image beside the ZIP, from 0.5.5. Before building it, the release session read hdiutil(1), codesign(1), notarytool(1), stapler(1) and syspolicy_check(1) on this Mac, and Apple's pages listed in [docs/release.md](release.md#sources); what they say about the order of signing is there, under "Why two submissions". codesign(1) says nothing about disk images, and syspolicy_check(1) speaks of app bundles only. Everything below was measured by the release session with images it made itself in its own folders, ad hoc signed or unsigned. No Developer ID image was made, nothing was sent to Apple, and no `spctl` or `syspolicy_check` was run.
+
+**Two images from the same folder never have the same bytes.** Made with `hdiutil create -srcfolder … -format UDZO`, from a small made-up folder, twice on APFS and twice on HFS+: both pairs differed in about 13,000 of 17,000 bytes, their sizes by a few bytes, and their CRC32 checksums. Each APFS volume had its own UUID. Mounted, each pair held the same entries, with the same modes, times and bytes; the file times are the source folder's. Signing an image adds its signature (about 360 bytes for an ad hoc one) and changes the bytes again; `hdiutil verify` still passes. So nothing can compare an image by its bytes. The check compares what the volume holds.
+
+**The root of a mounted image.** An image made as `scripts/sign-release` makes it, from this project's own build (0.5.4, ad hoc), mounted with `hdiutil attach -readonly -nobrowse -noautoopen`, holds exactly `Applications` (a link to `/Applications`) and `Display 16X.app`, with no hidden entry: the system adds nothing of its own to a volume mounted read-only. On GitHub's runner this is seen first by the first CI run of `scripts/test-signing` that makes an image.
+
+**Extended attributes.** hdiutil copies them from the source folder. Even with the app copied by `ditto --norsrc --noextattr --noacl`, every file and folder on the image carried `com.apple.provenance`, which macOS adds to files as they are written. `codesign --verify --deep --strict` passes on the app on the image.
+
+**Mounting and detaching.** Two copies of one image attach at the same time, each at its own mount point. `hdiutil info` lists each image's devices with the mount point as the third tab-separated field, and the image's first device detaches it. `stapler validate` on an image with no ticket says it "does not have a ticket stapled to it" and exits 65, from the image alone. An image with one changed byte fails `hdiutil verify` (exit 1).
+
+**Why the parent detaches.** With the guard's detaching taken out of a copy of the scripts, a check that stopped on an error of its own right after mounting left its image attached, and its work folder could not be removed, its files being on a read-only volume. With the guard as it is, `scripts/test-signing` finds nothing attached after such a stop, after an interruption, or after any refusal.
+
+**Not yet seen:** a disk image signed with the Developer ID and a secure timestamp, Apple's answer to one, its stapled ticket, `syspolicy_check` on the app on a mounted image, and what a person sees when opening the downloaded image. The first is 0.5.5's own release run.
+
 ## Running the probes
 
 The hardware report is part of the command line tool. It is read-only and needs no app:

@@ -18,10 +18,16 @@ signing=${2:?usage: scripts/release-notes VERSION developer-id|adhoc [CHANGED_FR
 changed_from=${3:-}
 root=$(cd "$(dirname "$0")/.." && pwd)
 
+# A Developer ID release carries a disk image beside the archive, from 0.5.5 on; an ad hoc one
+# does not, since its image would hold the same app, not notarized.
 case "$signing" in
     developer-id)
+        assets="display16x-$version-macos-arm64.zip holds the menu bar app with the display16x command inside it, and display16x-$version-macos-arm64.dmg holds the same app on a disk image, which is signed and notarized as well. Each has a SHA-256 file and a GitHub build-provenance attestation."
+        get="Install it with Homebrew from the engrmnaveed/tap tap, or download the disk image or the ZIP."
         signed="The app is signed with a Developer ID and notarized by Apple, so it opens without the Open Anyway step in Privacy & Security. Later versions signed with the same Developer ID are meant to keep the Accessibility permission for the brightness and volume keys." ;;
     adhoc)
+        assets="display16x-$version-macos-arm64.zip holds the menu bar app with the display16x command inside it, with a SHA-256 file and a GitHub build-provenance attestation."
+        get="Install it with Homebrew from the engrmnaveed/tap tap, or download the ZIP."
         signed="The app is ad hoc signed and not notarized by Apple, so macOS asks you to allow the first launch, and after every update the Accessibility permission for the brightness and volume keys has to be given again." ;;
     *)
         echo "scripts/release-notes: SIGNING is developer-id or adhoc" >&2
@@ -120,5 +126,5 @@ else
   echo "scripts/release-notes: CHANGELOG.md has no section for $version" >&2
 fi
 cat <<TEXT
-Display 16X for Apple silicon Macs with macOS 14 or later: display16x-$version-macos-arm64.zip holds the menu bar app with the display16x command inside it, with a SHA-256 file and a GitHub build-provenance attestation. $signed Install it with Homebrew from the engrmnaveed/tap tap, or download the ZIP. See docs/install.md for installation, verification, the first launch, the Accessibility permission and removal.
+Display 16X for Apple silicon Macs with macOS 14 or later: $assets $signed $get See docs/install.md for installation, verification, the first launch, the Accessibility permission and removal.
 TEXT

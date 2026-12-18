@@ -6,6 +6,14 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · A disk image beside the ZIP, from 0.5.5
+
+- **The owner's decision:** Display 16X is to be installable from a disk image too, and the README is to offer it. It ships in 0.5.5. The ZIP and the Homebrew cask stay as they are; the cask keeps installing from the ZIP.
+- **Two submissions to Apple per release.** The app is notarized and stapled first, for the ZIP, and the image is made from that stapled app, then signed, notarized and stapled itself. Apple advises notarizing only the outermost container, but then the app on the image would have no ticket of its own, and a ZIP cannot be stapled. So a copy dragged out of the image carries its ticket, as the app from the ZIP does.
+- **An ad hoc release has no disk image.** It would hold the same app as the ZIP, not notarized and needing the same Open Anyway step, built in a path only a fork would use.
+- **A disk image is never the same bytes twice**, even from the same app, so a check compares what it holds, never the file. Its root holds the app and a link to Applications, and nothing else.
+- **Not seen yet:** everything about a Developer ID image, from its signature to Apple's answer, its ticket and what Gatekeeper says when a person opens it. 0.5.5's own run is the first.
+
 ## 18 December 2026 · 0.5.4 released, signed with the Developer ID and notarized
 
 - **The first signed release went through as designed, with one approval.** GitHub built 0.5.4 ad hoc and kept the build. On the owner's Mac, `scripts/sign-release release 0.5.4` downloaded that build, which matched its checksum, signed it, had Apple notarize it, stapled the ticket, answered yes to everything on the archive as users get it, Gatekeeper's answer and "same build as GitHub's" included, and staged it on a draft release. Publish, once the owner approved it, checked it again on GitHub's side and published it; the tap's cask is 0.5.4, and installing it from the tap, on a runner that never had Display 16X, passed.
