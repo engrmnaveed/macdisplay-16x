@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="790" viewBox="0 0 980 790">
-  <!-- An example diagram for scripts/video/example.video, drawn for the picture beside a headline
-       (980 × 790 points). WebKit draws it: a stylesheet, the system font with its weights, tspan
-       colors and markers all work. No background, so the video's shows through. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1960" height="1580" viewBox="0 0 980 790">
+  <!-- An example diagram for scripts/video/example.video, drawn for the picture beside a
+       headline: 980 × 790 points, so 1960 × 1580 pixels, with the viewBox in points. WebKit
+       draws it: a stylesheet, the system font with its weights, tspan colors and markers all
+       work. No background, so the video's shows through. -->
   <style>
     .box { fill: #16253A; stroke: #2A3B55; stroke-width: 2; }
     .lit { stroke: #4DF2CF; stroke-width: 3; }

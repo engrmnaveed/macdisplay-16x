@@ -87,18 +87,23 @@ Settings come first; then each scene starts with one of the words in the second 
 A scene names a file by its path from the repository, such as
 `show docs/video/journey/diagrams/engine.svg`. It must end in `.svg`, `.png`, `.jpg` or `.jpeg`,
 lie inside the repository, and be tracked by git (added is enough). Anything else stops the
-run with the reason. Files are taken at two pixels a point, as renders are taken at their own scale.
+run with the reason.
 
-- **Size:** beside a headline the picture fills 980 × 790 points; draw a diagram for that.
-  Without a headline it takes the frame, and one drawn at 1920 × 1080 fills the frame; keep its
-  content above y 860 when captions are burnt in.
-- **SVG** is drawn by WebKit, in the tool's own process, at the size its `width` and `height` give,
-  on a transparent page. It may use a `<style>` sheet, classes and `style` attributes, the system
-  font (`font-family: system-ui` or `-apple-system`) with `font-weight`, fonts by family or full
-  name (`Avenir Next`, `Avenir Next Demi Bold`), `fill` on a `tspan`, and markers. It may not load
-  anything outside itself: an `<image>` that names a file, a web font, a link. A family named
-  `SF Pro Display` is not found; use `system-ui`. Leave out a background to let the video's show.
-- **PNG and JPEG** are drawn as they are; export them at twice the size in points.
+- **Size, in pixels at two a point:** beside a headline the picture fills 980 × 790 points, so
+  draw 1960 × 1580 pixels; an SVG does this with `width="1960" height="1580" viewBox="0 0 980 790"`.
+  Without a headline the picture takes the frame: 3840 × 2160 pixels (viewBox `0 0 1920 1080`)
+  fills it; keep the content above y 860 of 1080 when captions are burnt in. `focus` rectangles
+  are in points, which is the viewBox above.
+- **SVG** is drawn by WebKit, in the tool's own process, at the pixels its `width` and `height`
+  give, on a transparent page, once: the PNG is kept in `renders/video/NAME/pictures/` and drawn
+  again when the SVG changes. An SVG drawn for `sips -s format png` comes out the same (checked
+  on the journey's diagrams), so `sips` is a fair preview; the kept PNG is the exact one. On top of that it may use a `<style>`
+  sheet, classes and `style` attributes, the system font (`font-family: system-ui` or
+  `-apple-system`) with `font-weight`, fonts by family or full name (`Helvetica`, `Avenir Next`,
+  `Avenir Next Demi Bold`), `fill` on a `tspan`, and markers. It may not load anything outside
+  itself: an `<image>` that names a file, a web font, a link. A family named `SF Pro Display` is
+  not found; use `system-ui`. Leave out a background to let the video's show.
+- **PNG and JPEG** are drawn as they are, at two pixels a point.
 
 `scripts/video/example.video` uses every kind of scene, with `example-diagram.svg`:
 `scripts/video/make-video scripts/video/example.video --storyboard` is the quick check that

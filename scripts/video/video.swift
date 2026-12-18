@@ -445,19 +445,39 @@ final class Renders {
         [".svg", ".png", ".jpg", ".jpeg"].contains { name.lowercased().hasSuffix($0) }
     }
 
-    /// A picture file at two pixels a point. An SVG is drawn by WebKit at the size its width and
-    /// height give; a PNG or JPEG is taken as drawn at two pixels a point.
+    /// Where SVGs are kept once drawn: renders/video/NAME/pictures/.
+    var pictures: URL?
+
+    /// A picture file, taken at two pixels a point. A PNG or JPEG is used as it is. An SVG is
+    /// drawn by WebKit at the pixels its width and height give, once: the PNG is kept in
+    /// `pictures` and drawn again only when the SVG is newer.
     func file(_ path: String) -> (image: CGImage, scale: CGFloat) {
         if let image = cache[path] { return (image, 2) }
-        Renders.checkTracked(path)
-        let image = path.lowercased().hasSuffix(".svg") ? Renders.drawSVG(path) : loadImage(path)
+        let relative = Renders.checkTracked(path)
+        var image: CGImage
+        if path.lowercased().hasSuffix(".svg") {
+            let kept = pictures?.appendingPathComponent(relative.replacingOccurrences(of: "/", with: "-") + ".png")
+            let changed = { (url: URL) in (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
+            if let kept, FileManager.default.fileExists(atPath: kept.path), changed(kept) >= changed(URL(fileURLWithPath: path)) {
+                image = loadImage(kept.path)
+            } else {
+                image = Renders.drawSVG(path)
+                if let kept {
+                    try? FileManager.default.createDirectory(at: kept.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    savePNG(image, kept.path)
+                }
+            }
+        } else {
+            image = loadImage(path)
+        }
         cache[path] = image
         return (image, 2)
     }
 
     /// A picture file must be in the repository and tracked by git (added counts), so that a
     /// video is made from the repository's files alone.
-    static func checkTracked(_ path: String) {
+    @discardableResult
+    static func checkTracked(_ path: String) -> String {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).resolvingSymlinksInPath().path
         let full = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
         guard full.hasPrefix(root + "/") else { fail("\(path) is outside the repository; a picture file must be in it") }
@@ -466,11 +486,13 @@ final class Renders {
         guard run("git", ["ls-files", "--error-unmatch", "--", relative], quiet: true) == 0 else {
             fail("\(relative) is not tracked by git; add it first")
         }
+        return relative
     }
 
-    /// Draws an SVG through WebKit, in this process, on a transparent page: stylesheets, the
-    /// system font with its weights, tspan colors and markers all work. Nothing it names
-    /// outside itself is loaded.
+    /// Draws an SVG through WebKit, in this process, on a transparent page, at the pixels its
+    /// width and height give. Whatever sips draws comes out the same; stylesheets, the system
+    /// font with its weights, tspan colors and markers work as well. Nothing it names outside
+    /// itself is loaded.
     static func drawSVG(_ path: String) -> CGImage {
         let url = URL(fileURLWithPath: path)
         guard var text = try? String(contentsOf: url, encoding: .utf8), let measured = NSImage(contentsOf: url), measured.size.width > 0 else {
@@ -504,8 +526,8 @@ final class Renders {
         }
         while !finished, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         guard let snapshot else { fail("WebKit did not draw \(path)") }
-        // Two pixels a point, whatever the scale of the screen.
-        let canvas = Canvas(CGSize(width: size.width * 2, height: size.height * 2))
+        // Its own pixels, whatever the scale of the screen.
+        let canvas = Canvas(size)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas.context, flipped: true)
         snapshot.draw(in: CGRect(origin: .zero, size: canvas.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
@@ -1441,6 +1463,7 @@ var video = parse(URL(fileURLWithPath: scenesPath))
 let out = URL(fileURLWithPath: outPath, isDirectory: true)
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 let renders = Renders(app: URL(fileURLWithPath: appPath, isDirectory: true), look: video.look)
+renders.pictures = out.appendingPathComponent("pictures", isDirectory: true)
 renders.check(video)
 let voice = Voice(video, out: out)
 time(&video, voice: voice, renders: renders)
