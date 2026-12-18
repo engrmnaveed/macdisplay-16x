@@ -14,8 +14,9 @@ That one command draws the app if its renders are missing, converts the diagrams
 | `journey.description` | The title and the description for YouTube; the tool fills in the chapter times and the length. |
 | `sources.md` | One line per claim the video makes, with the file line or command that shows it. |
 | `diagrams/*.svg` | The drawn diagrams of how the work was organised. Pictures of the app are never drawn: they are renders of the app from made-up monitors. |
+| `thumbnail.svg` | The thumbnail's background, approved by the owner; the tool lays the app's panel over it. |
 
-The diagrams fill the tool's picture area, 980 × 790 points, at two pixels a point, with a transparent background. `sips` converts them, so they use attributes only, no stylesheet and no arrow markers, Helvetica in regular and bold (`font-weight="700"`), and no colour on a `tspan`.
+The diagrams take the whole frame: 1920 × 1080 points at two pixels a point (`width="3840" height="2160" viewBox="0 0 1920 1080"`), with no background of their own and their content above y 860, where the captions begin. The tool draws them with WebKit; they are kept to attributes and fonts named in full (Avenir Next Medium, Demi Bold, Heavy), so `sips -s format png` previews them exactly.
 
 ## Changing it
 
