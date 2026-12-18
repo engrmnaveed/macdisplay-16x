@@ -6,14 +6,20 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 <!-- entries -->
 
+## 18 December 2026 · The Accessibility permission carried over to 0.5.5
+
+- **Seen once, on the owner's Mac (macOS 27.2.1):** the permission given to a trial copy of 0.5.3 signed with the Developer ID was honoured for 0.5.5, installed from the tap, with no new grant. The two copies had different paths, versions and builds; the identifier and the Developer ID were the same. The app says that the permission is granted and the keys are listening. No key press has been seen to reach a monitor under 0.5.5 yet.
+- **Installing 0.5.5 with Homebrew asked for nothing:** no password, no caveats, and nothing held back the first launch, although Homebrew sets the quarantine mark. Whether macOS showed a notice on the screen is not known.
+- **It was a fresh installation, not an update.** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it, are still to be seen.
+
 ## 18 December 2026 · 0.5.5 released, the first with a disk image
 
 - **The disk image went through as designed, with one approval.** Apple accepted the app and then the image on the owner's Mac. Publish checked both again on GitHub's side and published the ZIP, the image and its copy under the name without the version, after comparing the whole draft with the files it had checked.
 - **The lasting address works:** it gives 0.5.5's disk image, the same file as the versioned one. A download button can use it from now on.
 - **Gatekeeper's check accepts the app on a mounted disk image on both systems it was asked on,** macOS 27.2.1 on the owner's Mac and 26.7.3 on GitHub's runner.
-- **0.5.5 satisfies the signing requirement of 0.5.4.** That is what the Accessibility permission and Homebrew's approval hang on, but nobody has seen them carry over yet.
+- **0.5.5 satisfies the signing requirement of 0.5.4.** That is what the Accessibility permission and Homebrew's approval hang on. The entry above has what was seen of it.
 - **A new address in the pages leads nowhere until the release that fills it is out,** 57 minutes this time. From 0.5.5 on the address always has a release behind it, so this does not come back with the next one.
-- **Still open:** opening the downloaded disk image, the first launch from it, the update from 0.5.4, and a person checking a downloaded file's attestation; and choosing between two certificates of the team.
+- **Still open:** opening the downloaded disk image, the first launch from it, `brew upgrade` from 0.5.4, and a person checking a downloaded file's attestation; and choosing between two certificates of the team.
 
 ## 18 December 2026 · The disk image tried on the owner's Mac, before 0.5.5 is tagged
 

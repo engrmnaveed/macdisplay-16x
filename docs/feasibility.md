@@ -1276,7 +1276,21 @@ Tag `v0.5.5` on `main` at `011d38d`, Release run 50265319830. The planning sessi
 
 **How long it took:** 57 minutes from the merge (09:12:53) to the release, against 25 for 0.5.4. Two jobs each waited about five minutes for a macOS runner, and none was cancelled. Publish waited 24 minutes for the signing and the approval. Through all of it the lasting address in the README and the install guide led to a missing page.
 
-**Not yet seen:** the downloaded disk image opened in Finder, the first launch of the app from it, the update from 0.5.4 on a Mac that had the Accessibility permission and Homebrew's approval, and a person running `gh attestation verify` on a downloaded file.
+### 0.5.5 installed from the tap (18 December 2026, 17:00 local time, this Mac)
+
+Done by the planning session on the owner's word, on macOS 27.2.1, and reported by it.
+
+**Before:** Homebrew had no `display16x` cask installed, and `/Applications` held no copy. The running copy was a trial copy in a folder on the Desktop, version 0.5.3 (265), signed with the Developer ID: the one that was given the Accessibility permission on 18 December at 05:30. So this was not `brew upgrade` from the published 0.5.4. The copy was asked to quit with SIGTERM, which the app handles, and it ended cleanly. Its folder went to the Trash.
+
+**The installation:** `brew update`, then `brew install --cask engrmnaveed/tap/display16x`, with Homebrew 7.0.21. It moved the app to `/Applications`, linked `display16x` into `/opt/homebrew/bin`, asked for no password, and ended with "display16x was successfully installed!". It printed no caveats, as meant: the cask of a Developer ID release has none.
+
+**The installed app,** by yes or no checks: version 0.5.5 (287); its signature verifies; the Developer ID signature; the ticket is stapled (`stapler validate`); the quarantine mark is there, as Homebrew sets it. `display16x --version` from Homebrew's folder answers 0.5.5.
+
+**The first launch,** with `open` on the app in `/Applications` at 17:00:19: the process was running within the same second, so nothing held it back. Whether macOS showed a notice is not known, since nobody looked at the screen for it. The app's log says "Display 16X 0.5.5 started." and, 15 ms later, "Key capture started."; both monitors connected, and DDC worked on both. `display16x status` says the Accessibility permission is granted, the keys are listening, and the login item is disabled.
+
+**What it shows:** the Accessibility permission given to one copy signed with the Developer ID was honoured for another with the same identifier, at another path and with another version and build, with no new grant. That is the permission carrying over between two such copies, seen once, on macOS 27.2.1.
+
+**Not yet seen:** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it; a key press reaching a monitor under 0.5.5; the downloaded disk image opened in Finder, and the first launch of the app from it; and a person running `gh attestation verify` on a downloaded file.
 
 ## Running the probes
 
