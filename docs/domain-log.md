@@ -8,7 +8,7 @@ Add new entries at the top. Each entry has a date, a one-line title, what was ob
 
 ## 18 December 2026 · The Accessibility permission carried over to 0.5.5
 
-- **Seen once, on the owner's Mac (macOS 27.2.1):** the permission given to a trial copy of 0.5.3 signed with the Developer ID was honoured for 0.5.5, installed from the tap, with no new grant. The two copies had different paths, versions and builds; the identifier and the Developer ID were the same. The app says that the permission is granted and the keys are listening. No key press has been seen to reach a monitor under 0.5.5 yet.
+- **Seen once, on the owner's Mac (macOS 27.2.1):** the permission given to a trial copy of 0.5.3 signed with the Developer ID was honoured for 0.5.5, installed from the tap, with no new grant. The two copies had different paths, versions and builds; the identifier and the Developer ID were the same. The brightness up key then changed the Lenovo P32p-20, as the app's log shows and the owner confirms. A volume key, and a key on the LG, have not been seen under 0.5.5.
 - **Installing 0.5.5 with Homebrew asked for nothing:** no password, no caveats, and nothing held back the first launch, although Homebrew sets the quarantine mark. Whether macOS showed a notice on the screen is not known.
 - **It was a fresh installation, not an update.** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it, are still to be seen.
 

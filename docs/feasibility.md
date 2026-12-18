@@ -1288,9 +1288,11 @@ Done by the planning session on the owner's word, on macOS 27.2.1, and reported 
 
 **The first launch,** with `open` on the app in `/Applications` at 17:00:19: the process was running within the same second, so nothing held it back. Whether macOS showed a notice is not known, since nobody looked at the screen for it. The app's log says "Display 16X 0.5.5 started." and, 15 ms later, "Key capture started."; both monitors connected, and DDC worked on both. `display16x status` says the Accessibility permission is granted, the keys are listening, and the login item is disabled.
 
-**What it shows:** the Accessibility permission given to one copy signed with the Developer ID was honoured for another with the same identifier, at another path and with another version and build, with no new grant. That is the permission carrying over between two such copies, seen once, on macOS 27.2.1.
+**A brightness key,** a few minutes later: the owner pressed one and says "Yes, keys work". The app's log says "Brightness up key changed LEN P32p-20." at 17:03:35, and `display16x status` names it as the last brightness key. No volume key had been pressed since the app started.
 
-**Not yet seen:** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it; a key press reaching a monitor under 0.5.5; the downloaded disk image opened in Finder, and the first launch of the app from it; and a person running `gh attestation verify` on a downloaded file.
+**What it shows:** the Accessibility permission given to one copy signed with the Developer ID was honoured for another with the same identifier, at another path and with another version and build, with no new grant, and a brightness key reached the Lenovo P32p-20 under the published, notarized 0.5.5 with it. That is the permission carrying over between two such copies, seen once, on macOS 27.2.1.
+
+**Not yet seen:** `brew upgrade` from the published 0.5.4, and Homebrew's approval across it; a volume key under 0.5.5, and any key on the LG; the downloaded disk image opened in Finder, and the first launch of the app from it; and a person running `gh attestation verify` on a downloaded file.
 
 ## Running the probes
 
