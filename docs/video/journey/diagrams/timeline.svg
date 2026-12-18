@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1920 1080">
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 -130 1920 1080">
   <!-- From the first commit to the release in preparation. Claims (sources.md): first-commit, releases (tag dates, +0500), v01-done, crash, tap, stall, stall-fix-date, signing-date, next.
        One day is 150 points from 22 to 30 November; the axis is broken after that and is not to scale.
-       Full frame, 1920 × 1080 points at two pixels a point, on the video's own background. Drawn so that sips previews it as the video tool draws it: attributes only, fonts by full name. Content stays above y 860. -->
+       Full frame, 1920 × 1080 points at two pixels a point, on the video's own background. Drawn so that sips previews it as the video tool draws it: attributes only, fonts by full name. The view starts 130 points above the drawing, so the drawing sits in the middle of the frame: the captions are in the .srt, not on the picture. -->
 
   <!-- Legend -->
   <rect x="150" y="120" width="96" height="40" rx="20" fill="#16253A" stroke="#4DF2CF" stroke-width="2.5"/>

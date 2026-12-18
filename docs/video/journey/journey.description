@@ -6,7 +6,7 @@ How 16X Brains built Display 16X, a free, open source menu bar app for the exter
 
 Display 16X is designed and directed by its maintainer at 16X Brains, who decides what gets built, approves every change before it reaches main, and tests the app in daily use on real monitors. The code is written by Claude, Anthropic's AI model, working as a coding agent under that direction.
 
-In {duration}: one planning session supervising a session for every milestone, rules written down and kept, checks on real monitors, and three faults the record states plainly. Every number comes from the repository as of 17 December 2026. The pictures of the app are rendered from the app itself; the diagrams are drawn.
+In {duration}: one planning session supervising a session for every milestone, rules written down and kept, checks on real monitors, and three faults the record states plainly. Every number comes from the repository as of 17 December 2026. The pictures of the app are rendered from the app itself; the diagrams are drawn. The narration is a synthetic voice, made on the Mac with the openly licensed phonon speech model; the captions are in the CC menu.
 
 Chapters
 {chapters}

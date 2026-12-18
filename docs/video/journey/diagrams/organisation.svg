@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 1920 1080">
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 -130 1920 1080">
   <!-- How the work on Display 16X is run. Claims (sources.md): planning, milestones, milestone-names, bug-sessions, domain-log, owner-word.
-       Full frame, 1920 × 1080 points at two pixels a point, on the video's own background. Drawn so that sips previews it as the video tool draws it: attributes only, no stylesheet, no markers, fonts by full name. Content stays above y 860; the caption goes below. -->
+       Full frame, 1920 × 1080 points at two pixels a point, on the video's own background. Drawn so that sips previews it as the video tool draws it: attributes only, no stylesheet, no markers, fonts by full name. The view starts 130 points above the drawing, so the drawing sits in the middle of the frame: the captions are in the .srt, not on the picture. -->
 
   <!-- The maintainer -->
   <rect x="560" y="60" width="800" height="130" rx="22" fill="#16253A" stroke="#4DF2CF" stroke-width="3"/>

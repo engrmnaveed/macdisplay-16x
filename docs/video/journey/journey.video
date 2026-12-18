@@ -1,19 +1,20 @@
 # Display 16X: the journey video. How it was built, for the 16X Brains channel. 16:9, at most five minutes.
 # Make it:  scripts/video/make-video docs/video/journey/journey.video
+# The narration is made first, from the "say" lines below: see README.md next to this file.
 # The format is in scripts/video/README.md. Pictures of the app are renders by id; the diagrams are drawn, in
-# diagrams/, full frame, with their content above y 860 for the captions. Every fact here has a line in
-# sources.md: "claims" names it. The approved storyboard of 18 December 2026, converted from its first draft by
-# the guide video's session.
-# Decided by the owner on 18 December 2026: captions only, no voice, no music; the maintainer is not named
-# or shown; the studio is credited by name and web address; the repository's address is in the description only.
+# diagrams/, full frame. Every fact here has a line in sources.md: "claims" names it. The approved storyboard of
+# 18 December 2026, converted from its first draft by the guide video's session.
+# Decided by the owner on 18 December 2026: narrated by phonon:31m-en (Apache 2.0) through Ollama, captions in the
+# .srt for YouTube rather than on the picture, no music; the maintainer is not named or shown; the studio is
+# credited by name and web address; the repository's address is in the description only.
 
 size 1920x1080
 look dark
 fade 0.5
 font Avenir Next
 icon none
-voice none
-captions burn
+voice files renders/video/journey/narration
+captions file
 color background #0E1726
 color glow #00000000
 color surface #16253A
@@ -24,160 +25,154 @@ color accent #4DF2CF
 color fault #F2B84D
 thumbnail-background docs/video/journey/thumbnail.svg
 thumbnail panel-home 22 22 340 572 at 780 41 380
+# How the voice says what is written; the captions keep the written words.
+pronounce 16xbrains.com = sixteen X brains dot com
+pronounce 16X = sixteen X
+pronounce 0.003% = zero point zero zero three percent
+pronounce 0.2.0 = zero point two point zero
+pronounce 0.4.0 = zero point four point zero
+pronounce 0.5.3 = zero point five point three
+pronounce 0.5.4 = zero point five point four
+pronounce version 0.4 = version zero point four
+pronounce macOS = mac O S
+pronounce MIT = M I T
+pronounce CI = C I
+pronounce README = read me
+pronounce worktree = work tree
 
 chapter Display 16X
 card
 head Software is getting cheap to write and *expensive to trust.*
-seconds 6
+say Software is getting cheap to write and expensive to trust.
 # claims: studio-trust
 
 title How we built Display *16X*
 kicker 16X Brains
-seconds 6
+say This is how 16X Brains built Display 16X.
 
 row panel-home
-caption Display 16X is a free, open source menu bar app for the external monitors on a Mac.
-seconds 8
+say Display 16X is a free, open source menu bar app for the external monitors on a Mac.
 # claims: product, app-pictures
 
 row detail-full indicator-brightness arrange
-caption Hardware brightness and volume, keys that reach the monitor, every text size it can show, and the desk arranged in a click.
-seconds 10
+say Hardware brightness and volume, keys that reach the monitor, every text size it can show, and the desk arranged in a click.
 # claims: features, app-pictures
 
 card
 head Swift 6 · Apple silicon · MIT License · No third-party dependencies
-seconds 6
+say It is written in Swift 6 for Apple silicon, under the MIT License, with no third-party dependencies.
 # claims: stack-swift, stack-mit, stack-deps
 
 chapter Who does what
 quote README · How it is built | Display 16X is designed and directed by its maintainer at 16X Brains, who decides what gets built, approves every change before it reaches main, and tests the app in daily use on real monitors.
-seconds 13
+say Display 16X is designed and directed by its maintainer at 16X Brains, who decides what gets built, approves every change before it reaches main, and tests the app in daily use on real monitors.
 # claims: ai-maintainer
 
 quote README · How it is built | The code is written by Claude, Anthropic's AI model, working as a coding agent under that direction.
-seconds 9
+say The code is written by Claude, Anthropic's AI model, working as a coding agent under that direction.
 # claims: ai-claude
 
 card
 head Agents do the typing. *We own the decisions.*
-seconds 5
+say Agents do the typing. We own the decisions.
 # claims: studio-agents
 
 chapter One planning session
 show docs/video/journey/diagrams/organisation.svg
-caption One planning session holds the plan and supervises the work until the product is finished.
-seconds 9
+say One planning session holds the plan and supervises the work until the product is finished.
 # claims: planning
 
 show docs/video/journey/diagrams/organisation.svg
-caption Each milestone is built in its own session, on its own branch, in its own worktree.
-seconds 9
+say Each milestone is built in its own session, on its own branch, in its own worktree.
 # claims: milestones, milestone-names, bug-sessions
 
 show docs/video/journey/diagrams/domain-log.svg
-caption What the work learns travels upward in a domain log: 70 dated entries on how monitors and macOS actually behave.
-seconds 10
+say What the work learns travels upward in a domain log: 70 dated entries on how monitors and macOS actually behave.
 # claims: domain-log, domain-log-count, domain-log-titles
 
 show docs/video/journey/diagrams/organisation.svg
-caption Pushing, pull requests, merging, tagging and publishing each wait for the maintainer's word.
-seconds 8
+say Pushing, pull requests, merging, tagging and publishing each wait for the maintainer's word.
 # claims: owner-word
 
 chapter Rules written down, and kept
 card
 head The rules are *written down*, and kept.
 kicker AGENTS.md
-seconds 5
+say The rules are written down in one file, and kept.
 # claims: rules-file
 
 number
 figure 0.003% | of one core, idle, over ten minutes
-caption Idle means idle: no timers, no polling. Measured on the development Mac over ten minutes: 0.003% of one core.
-seconds 9
+say Idle means idle: no timers, no polling. Measured on the development Mac over ten minutes: 0.003% of one core.
 # claims: idle-rule, idle-measured
 
 row panel-keep-revert window-keep-layout
-caption Every change to a display can be undone: Keep or Revert, and it goes back by itself after 15 seconds.
-seconds 9
+say Every change to a display can be undone: Keep or Revert, and it goes back by itself after 15 seconds.
 # claims: reversible, app-pictures
 
 show docs/video/journey/diagrams/private-interfaces.svg
-caption Private macOS interfaces live in one module and are looked up at run time. A missing one turns off one control, never the app.
-seconds 10
+say Private macOS interfaces live in one module and are looked up at run time. A missing one turns off one control, never the app.
 # claims: private, private-update, modules
 
 show docs/video/journey/diagrams/command-engine.svg
-caption The menu, the keys and the command line all build a command for one command engine.
-seconds 8
+say The menu, the keys and the command line all build a command for one command engine.
 # claims: engine, engine-surfaces, gate
 
 card
 head Written from Apple's documentation, public feature descriptions and openly licensed projects, which are credited.
-seconds 7
+say It is written from Apple's documentation, public feature descriptions and openly licensed projects, which are credited.
 # claims: independent
 
 chapter Checked on real monitors
 card
 head Checked on *real monitors*, with the maintainer at the desk.
-seconds 5
+say Checked on real monitors, with the maintainer at the desk.
 # claims: owner-checks
 
 quote docs/feasibility.md | 23 November 2026 · v0.1 Core build · Apple M5 Pro (Mac17,9) · macOS 27.2.1 (26B131)
-caption Every hardware check records the Mac, the macOS build, the monitor and the connection.
-seconds 8
+say Every hardware check records the Mac, the macOS build, the monitor and the connection.
 # claims: hw-record
 
 row arrange
-caption On 23 November, 14 layout checks ran with the maintainer at the desk. The layout was recorded first, and matched the record after every one.
-seconds 11
+say On 23 November, 14 layout checks ran with the maintainer at the desk. The layout was recorded first, and matched the record after every one.
 # claims: owner-checks, app-pictures
 
 row arrange-mirrored
-caption They found two bugs, both fixed on the milestone's branch.
-seconds 7
+say They found two bugs, both fixed on the milestone's branch.
 # claims: owner-bugs, app-pictures
 
 chapter When something went wrong
 card
 head When something went wrong, *the record says so.*
-seconds 5
+say When something went wrong, the record says so.
 
 fault 24 November | A crash at start
-caption The first build of version 0.4 crashed a second after it started. Every check had passed, because none of them started the app.
-seconds 11
+say The first build of version 0.4 crashed a second after it started. Every check had passed, because none of them started the app.
 # claims: crash, crash-why
 
 fault 24 November | What it left
-caption Fixed within minutes, before 0.4.0 was tagged. Now every build is started before it ships.
-seconds 8
+say It was fixed within minutes, before 0.4.0 was tagged. Now every build is started before it ships.
 # claims: crash-fixed, crash-rule
 
 fault 26 November | Homebrew never had it
-caption Homebrew had never received the app. Four releases had passed with only a warning.
-seconds 8
+say Homebrew had never received the app. Four releases had passed with only a warning.
 # claims: tap
 
 fault 26 November | What it left
-caption The rule now: a release is finished when the guide's install command works on a clean Mac. Every release run ends by checking exactly that.
-seconds 11
+say The rule now: a release is finished when the guide's install command works on a clean Mac. Every release run ends by checking exactly that.
 # claims: tap-rule, tap-check
 
 fault 30 November | A stalled test run
-caption A test run stalled for ten minutes, with 17 tests unfinished. One cause was proven, by a test that forces it.
-seconds 10
+say A test run stalled for ten minutes, with 17 tests unfinished. One cause was proven, by a test that forces it.
 # claims: stall, stall-proven
 
 fault 30 November | What it left
-caption For the other 16, the fix says plainly: not explained. A stalled run now reports where it is stuck.
-seconds 9
+say For the other 16, the fix says plainly: not explained. A stalled run now reports where it is stuck.
 # claims: stall-open, stall-report
 
 chapter Releases
 show docs/video/journey/diagrams/timeline.svg
-caption First commit on 22 November 2026. Seven releases followed, from 0.2.0 on 23 November to 0.5.3 on 30 November.
-seconds 10
+say First commit on 22 November 2026. Seven releases followed, from 0.2.0 on 23 November to 0.5.3 on 30 November.
 # claims: first-commit, releases, v01-done, crash, tap, stall, stall-fix-date, signing-date
 
 number
@@ -185,16 +180,16 @@ figure 265 | commits
 figure 34 | pull requests
 figure 594 | tests
 kicker As of 17 December 2026
-caption Every pull request runs the tests on CI.
-seconds 9
+say As of 17 December 2026: 265 commits, 34 pull requests and 594 tests. Every pull request runs the tests on CI.
 # claims: commits, prs, tests, ci
 
 card
 head 0.5.4, the first release to be signed with a Developer ID and notarized by Apple.
 kicker Next
-seconds 8
+say Next: 0.5.4, the first release to be signed with a Developer ID and notarized by Apple.
 # claims: next
 
 end Agents do the typing. We own the decisions. | 16X Brains | 16xbrains.com | Display 16X is free and open source, on GitHub.
-seconds 8
+say Agents do the typing. We own the decisions. 16X Brains, at 16xbrains.com.
+hold 7
 # claims: studio-agents
