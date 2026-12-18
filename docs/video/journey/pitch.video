@@ -10,12 +10,17 @@
 size 1920x1080
 look dark
 fade 0.5
-font Space Grotesk
+# The studio site's typefaces, from fonts/, for this run only; nothing is installed.
+font-file docs/video/journey/fonts/SpaceGrotesk.ttf
+font-file docs/video/journey/fonts/InterVariable.ttf
+font-file docs/video/journey/fonts/JetBrainsMono.ttf
+font-headline Space Grotesk 700
+font-text Inter Variable 400
+font-label JetBrains Mono 500
+background-picture docs/video/journey/pitch/night.svg
 icon none
 voice ollama phonon:31m-en
 captions file
-color background #0E1013
-color glow #00000000
 color surface #15181D
 color line #23272E
 color text #E9ECEF
@@ -27,7 +32,6 @@ thumbnail panel-home 0 0 384 616 at 782 24 418
 # How the voice says what is written; the captions keep the written words.
 pronounce 16xbrains.com = sixteen X brains dot com
 pronounce 16X = sixteen X
-pronounce macOS = mac O S
 
 chapter The problem
 show docs/video/journey/pitch/problem.svg
@@ -61,8 +65,8 @@ show panel-home
 focus 24 365 336 200
 focus 30 380 322 180
 head The text size you want. *Sharp.*
-line Even the ones macOS leaves out.
-say Pick the text size that suits your eyes, from every sharp size your monitor can show. Even the ones macOS leaves off its own list.
+line Your monitor's sharp sizes, one click away.
+say Pick the text size that suits your eyes. Your monitor's sharp sizes are in the menu bar, one click away.
 # claims: sizes
 
 show docs/video/journey/pitch/just-right.svg
