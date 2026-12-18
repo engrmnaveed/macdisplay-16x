@@ -37,8 +37,9 @@ surfaces) and drawn when missing or with `--fresh`. That takes about three minut
 
 ## The scene list
 
-Plain text, one instruction a line. `#` starts a comment. Paths are relative to the repository. Settings come first; then each
-scene starts with `title`, `show`, `play` or `card`, and the lines after it belong to it.
+Plain text, one instruction a line. `#` starts a comment. Paths are relative to the repository.
+Settings come first; then each scene starts with one of the words in the second table (`title`,
+`show`, `row`, `play`, `card`, `quote`, `number`, `fault`, `end`), and the lines after it belong to it.
 
 | Settings | |
 |---|---|
@@ -50,23 +51,66 @@ scene starts with `title`, `show`, `play` or `card`, and the lines after it belo
 | `voice files FOLDER` | Recordings, `01.m4a`, `02.m4a` and on, one per line of narration, numbered as in `NAME-script.txt` |
 | `captions burn` | Captions drawn on the video; `file` leaves them to the `.srt` |
 | `pronounce WRITTEN = SPOKEN` | How the voice says a word; captions keep the written word |
-| `thumbnail PICTURE [X Y W H] \| TEXT` | The thumbnail: a render, the part of it to show, and words |
-| `thumbnail-background FILE` | A picture behind the thumbnail |
+| `thumbnail PICTURE [X Y W H] [at X Y WIDTH] [\| TEXT]` | The thumbnail: a render and the part of it to show, beside the words, or placed exactly with `at` (pixels of the thumbnail) |
+| `thumbnail-background FILE` | A picture behind the thumbnail, such as an SVG drawn for it |
+| `fade SECONDS` | The crossfade between scenes; 0.4 unless given |
+| `color NAME #RRGGBB` | The look: `background` (one color, or two for a gradient), `glow` (`#00000000` for none), `surface`, `line`, `text`, `muted`, `accent`, `fault`, `caption` (the band behind captions). Eight digits give an alpha |
+| `font FAMILY` | The family for words, such as `Avenir Next`; the system font when it is not installed |
+| `icon FILE` | The icon on title cards, the thumbnail and beside `brand`; `none` for none. The app's icon unless given |
 
 | Scenes | |
 |---|---|
 | `chapter NAME` | The next scene starts a chapter, for the description's chapter times; its name is shown small above the headline until the next chapter |
-| `title TEXT \| SUBTITLE` | A title card with the app's icon |
-| `show PICTURE [PICTURE …]` | Renders of the app by id; several follow each other in the scene. `ID@light` or `ID@dark` overrides the look |
+| `title TEXT \| SUBTITLE` | A title card, with the icon |
+| `show PICTURE [PICTURE …]` | Pictures that follow each other in the scene: a render by id (`ID@light` or `ID@dark` overrides the look), or a file in the repository, such as a diagram (see below). With a headline the picture sits beside it; without, it takes the frame |
+| `row PICTURE [PICTURE PICTURE]` | One to three pictures side by side |
 | `play MOTION [FPS]` | A run of renders, such as `brightness-drag`, played once (24 a second unless given) |
-| `card` | A scene with words only |
+| `card` | Words only: a headline, with `kicker`, `line` and `code` |
+| `quote LABEL \| TEXT` | A sentence from a file, with its label above it |
+| `number` | One to three `figure` lines: one large, or three side by side |
+| `fault DATE \| HEADING` | A dated fault, with `line`s under the heading, beside a bar in the `fault` color |
+| `end TEXT \| STUDIO \| ADDRESS \| FOOTER` | The end card |
 | `focus X Y W H` | The part of the picture to fill the frame with, in points of the render. A second `focus` moves there during the scene; with one, the picture moves in slowly |
 | `head TEXT` | The headline. `*words*` take the accent color |
 | `line TEXT` | A line of smaller text under the headline |
 | `code TEXT` | A line in a Terminal-style block |
-| `say TEXT` | One line of narration, spoken or shown as captions |
+| `kicker TEXT` | Small words above the headline, title, quote or figures, in place of the chapter's name |
+| `figure VALUE \| LABEL` | A figure of a `number` scene |
+| `say TEXT` | One line of narration, spoken or shown as captions, timed for itself |
+| `caption TEXT` | A caption for the whole scene, two lines at most, in the band at the foot |
+| `seconds N` | The scene lasts exactly this long |
 | `hold SECONDS` | The scene lasts at least this long |
 | `note TEXT` | A stamp on the frame, for what is still to be checked |
+
+### Pictures from files
+
+A scene names a file by its path from the repository, such as
+`show docs/video/journey/diagrams/engine.svg`. It must end in `.svg`, `.png`, `.jpg` or `.jpeg`,
+lie inside the repository, and be tracked by git (added is enough). Anything else stops the
+run with the reason.
+
+- **Size, in pixels at two a point:** beside a headline the picture fills 980 × 790 points, so
+  draw 1960 × 1580 pixels; an SVG does this with `width="1960" height="1580" viewBox="0 0 980 790"`.
+  Without a headline the picture takes the frame: 3840 × 2160 pixels (viewBox `0 0 1920 1080`)
+  fills it; keep the content above y 860 of 1080 when captions are burnt in. `focus` rectangles
+  are in points, which is the viewBox above.
+- **SVG** is drawn by WebKit, in the tool's own process, at the pixels its `width` and `height`
+  give, on a transparent page, once: the PNG is kept in `renders/video/NAME/pictures/` and drawn
+  again when the SVG changes. An SVG drawn for `sips -s format png` comes out the same (checked
+  on the journey's diagrams), so `sips` is a fair preview; the kept PNG is the exact one. On top of that it may use a `<style>`
+  sheet, classes and `style` attributes, the system font (`font-family: system-ui` or
+  `-apple-system`) with `font-weight`, fonts by family or full name (`Helvetica`, `Avenir Next`,
+  `Avenir Next Demi Bold`), `fill` on a `tspan`, and markers. It may not load anything outside
+  itself: an `<image>` that names a file, a web font, a link. A family named `SF Pro Display` is
+  not found; use `system-ui`. Leave out a background to let the video's show.
+- **PNG and JPEG** are drawn as they are, at two pixels a point.
+
+`scripts/video/example.video` uses every kind of scene, with `example-diagram.svg`:
+`scripts/video/make-video scripts/video/example.video --storyboard` is the quick check that
+the tooling still draws them all.
+
+A scene's length is its `seconds`, or else the time its narration needs, at least `hold`. Every
+`say` and `caption` goes into the `.srt`.
 
 Picture ids are the renders' ids: `renders/video/app/surfaces/index.json` lists them, and
 `renders/video/app/surfaces/sheets/` shows them. Motions are in `Tests/Display16XAppTests/MotionCatalog.swift`;

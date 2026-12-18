@@ -1,0 +1,55 @@
+# An example of every kind of scene, and the check that the tooling still draws them all.
+#   scripts/video/make-video scripts/video/example.video --storyboard
+# The words describe the tooling itself, so nothing here makes a claim about the app.
+
+size 1920x1080
+look dark
+fade 0.5
+icon none
+voice none
+captions burn
+thumbnail panel-home 22 22 340 572 at 820 40 380 | Every scene, *one command*
+
+title scripts/video | Every kind of scene, from one list
+kicker Example
+seconds 4
+
+card
+kicker card
+head Words alone, with a *kicker* above them.
+seconds 4
+
+show panel-home
+head A render beside a *headline*
+caption A render of the app takes the right-hand side; the words sit on the left.
+seconds 5
+
+show scripts/video/example-diagram.svg
+head A diagram beside a *headline*
+caption A tracked SVG, drawn by WebKit at 980 by 790 points, in the same place.
+seconds 5
+
+row panel-home arrange indicator-brightness
+caption One to three renders side by side, with no headline.
+seconds 5
+
+quote scripts/video/README.md | Plain text, one instruction a line.
+seconds 4
+
+number
+kicker number
+figure 1 | figure alone
+seconds 3
+
+number
+figure 1 | of three
+figure 2 | of three
+figure 3 | of three
+seconds 4
+
+fault Example | A fault, with its date
+line Lines under the heading, beside a bar in the fault color.
+seconds 4
+
+end Every scene, one command. | scripts/video | make-video | Rendered again, not made again.
+seconds 4
